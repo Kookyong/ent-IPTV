@@ -453,6 +453,17 @@
         return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
       }, [accessibleRecords]);
 
+      const getRecordMonthKey = (scheduledDate) => {
+        const match = String(scheduledDate || '').trim().match(/^(\d{4})-(\d{2})/);
+        return match ? `${match[1]}-${match[2]}` : 'UNDECIDED';
+      };
+
+      const formatMonthLabel = (monthKey) => {
+        if (monthKey === 'UNDECIDED') return '일정미정/기타';
+        const [y, m] = monthKey.split('-');
+        return `${y}년 ${Number(m)}월`;
+      };
+
       const monthList = useMemo(() => {
         const set = new Set();
         accessibleRecords.forEach(r => {
@@ -504,16 +515,6 @@
       };
       const getIptvLines = (r) => getLineBreakdown(r).iptv;
       const getRecordTotalPrice = (r) => getIptvLines(r) * getEffectiveUnitPrice(r);
-      const getRecordMonthKey = (scheduledDate) => {
-        const match = String(scheduledDate || '').trim().match(/^(\d{4})-(\d{2})/);
-        return match ? `${match[1]}-${match[2]}` : 'UNDECIDED';
-      };
-
-      const formatMonthLabel = (monthKey) => {
-        if (monthKey === 'UNDECIDED') return '일정미정/기타';
-        const [y, m] = monthKey.split('-');
-        return `${y}년 ${Number(m)}월`;
-      };
 
       const getRemarksBadgeStyle = (rem) => {
         const r = (rem || '').trim();
