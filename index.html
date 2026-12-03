@@ -31,14 +31,13 @@
   <!-- Firebase 11.6.1 Modular SDK (정식 클라우드 DB 연동) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     window.__ENT_FB_SDK__ = {
       initializeApp,
       getAuth,
       signInAnonymously,
-      signInWithCustomToken,
       onAuthStateChanged,
       getFirestore,
       doc,
@@ -107,7 +106,6 @@
       Plus: (p) => <Icon {...p} path={<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>} />,
       Edit2: (p) => <Icon {...p} path={<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>} />,
       Trash2: (p) => <Icon {...p} path={<><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></>} />,
-      Building2: (p) => <Icon {...p} path={<><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></>} />,
       Calendar: (p) => <Icon {...p} path={<><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>} />,
       FileText: (p) => <Icon {...p} path={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>} />,
       Check: (p) => <Icon {...p} path={<polyline points="20 6 9 17 4 12"/>} />,
@@ -117,8 +115,6 @@
       Unlock: (p) => <Icon {...p} path={<><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></>} />,
       Download: (p) => <Icon {...p} path={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>} />,
       Layers: (p) => <Icon {...p} path={<><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></>} />,
-      CheckCircle2: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></>} />,
-      Clock: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>} />,
       UserPlus: (p) => <Icon {...p} path={<><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></>} />,
       LogIn: (p) => <Icon {...p} path={<><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></>} />,
       LogOut: (p) => <Icon {...p} path={<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></>} />,
@@ -150,10 +146,8 @@
     const BASE_UNIT_PRICE = 35000;
     const DIFFICULT_EXTRA_PRICE = 10000;
 
-    // 초기 데이터 (샘플 데이터 없음)
     const INITIAL_DATA = [];
 
-    // 최고관리자 초기 계정
     const INITIAL_MEMBERS = [
       {
         id: 'mem_admin',
@@ -169,7 +163,6 @@
       }
     ];
 
-    // 초기 공지사항
     const INITIAL_NOTICES = [
       {
         id: 'notice_1',
@@ -222,14 +215,12 @@
       !(r && r.id === 'rec_1' && r.customer === '강서K병원' && r.subNumber === '500-2404-1001');
 
     function App() {
-      // Firebase 인스턴스 및 인증 상태
       const [fbSdkLoaded, setFbSdkLoaded] = useState(Boolean(window.__ENT_FB_READY__));
       const [fbUser, setFbUser] = useState(null);
-      const [dbStatus, setDbStatus] = useState('connecting'); // 'connecting' | 'connected' | 'error'
+      const [dbStatus, setDbStatus] = useState('connecting');
       const [dbErrorMessage, setDbErrorMessage] = useState('');
-      const fbRef = useRef({ app: null, auth: null, db: null, appId: 'default-app-id' });
+      const fbRef = useRef({ app: null, auth: null, db: null, appId: 'ent-iptv-19c2b' });
 
-      // 메인 데이터 상태
       const [records, setRecords] = useState(INITIAL_DATA);
       const [members, setMembers] = useState(INITIAL_MEMBERS);
       const [notices, setNotices] = useState(INITIAL_NOTICES);
@@ -239,7 +230,6 @@
       const [productOptions, setProductOptions] = useState(DEFAULT_PRODUCT_LIST);
       const [currentMember, setCurrentMember] = useState(null);
 
-      // 로그인 / 회원가입 UI 상태
       const [authTab, setAuthTab] = useState('LOGIN');
       const [loginForm, setLoginForm] = useState({ username: '', password: '' });
       const [signupForm, setSignupForm] = useState({
@@ -252,7 +242,6 @@
       });
       const [authNotice, setAuthNotice] = useState({ type: '', message: '' });
 
-      // 회원관리 모달 상태
       const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
       const [editingMember, setEditingMember] = useState(null);
       const [newMemberFormOpen, setNewMemberFormOpen] = useState(false);
@@ -266,7 +255,6 @@
         role: 'member'
       });
 
-      // 검색, 필터, 정렬 상태
       const [searchQuery, setSearchQuery] = useState('');
       const [statusFilter, setStatusFilter] = useState('ALL');
       const [agencyFilter, setAgencyFilter] = useState('ALL');
@@ -278,7 +266,6 @@
       const [dateFilter, setDateFilter] = useState('');
       const [sortConfig, setSortConfig] = useState({ key: '', direction: 'asc' });
 
-      // 등록/수정 모달 및 직접 추가 입력 상태
       const [isModalOpen, setIsModalOpen] = useState(false);
       const [formData, setFormData] = useState(DEFAULT_FORM);
       const [editingId, setEditingId] = useState(null);
@@ -290,7 +277,6 @@
       const [newProductInput, setNewProductInput] = useState('');
       const [dayWorkerInput, setDayWorkerInput] = useState('');
 
-      // 선택, 삭제 암호, 상세, 공지, 로그, 첨부, 마스킹 상태
       const [selectedIds, setSelectedIds] = useState([]);
       const [deleteConfirmId, setDeleteConfirmId] = useState(null);
       const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
@@ -312,7 +298,6 @@
       const [passwordInput, setPasswordInput] = useState('');
       const [passwordError, setPasswordError] = useState('');
 
-      // 보기 모드 & 캘린더 & 복사 토스트
       const [viewMode, setViewMode] = useState('AUTO');
       const [calendarMonth, setCalendarMonth] = useState(() => {
         const now = new Date();
@@ -322,20 +307,17 @@
       const [copyToast, setCopyToast] = useState('');
       const copyToastTimerRef = useRef(null);
 
-      // 동시 수정 방지(Firestore 실시간 편집 잠금) 상태
       const sessionClientIdRef = useRef('client_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
       const [editLocks, setEditLocks] = useState({});
       const [editLockAlert, setEditLockAlert] = useState(null);
       const editingStateRef = useRef({ isModalOpen: false, editingId: null, customer: '', editorName: '', editorUsername: '' });
 
-      // 토스트 알림 공통 헬퍼
       const showToast = (msg, duration = 2600) => {
         setCopyToast(msg);
         if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
         copyToastTimerRef.current = setTimeout(() => setCopyToast(''), duration);
       };
 
-      // Firebase 모듈 로드 감지
       useEffect(() => {
         if (window.__ENT_FB_READY__) {
           setFbSdkLoaded(true);
@@ -346,7 +328,6 @@
         return () => window.removeEventListener('ent-firebase-ready', onReady);
       }, []);
 
-      // 1단계: Firebase 앱 초기화 및 선행 인증
       useEffect(() => {
         if (!fbSdkLoaded || !window.__ENT_FB_SDK__) return;
         let unsubscribeAuth = null;
@@ -355,15 +336,15 @@
         const initFirebase = async () => {
           try {
             const sdk = window.__ENT_FB_SDK__;
-            const appId = "ent-iptv-19c2b";
-            if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+            const appId = window.__app_id || "ent-iptv-19c2b";
+            if (!window.__firebase_config) {
               setDbStatus('error');
-              setDbErrorMessage('Firebase 환경 설정(__firebase_config)이 없어 로컬 모드로 동작합니다.');
+              setDbErrorMessage('Firebase 환경 설정이 없어 로컬 모드로 동작합니다.');
               return;
             }
-            const firebaseConfig = typeof __firebase_config === 'string'
-              ? JSON.parse(__firebase_config)
-              : __firebase_config;
+            const firebaseConfig = typeof window.__firebase_config === 'string'
+              ? JSON.parse(window.__firebase_config)
+              : window.__firebase_config;
 
             const app = sdk.initializeApp(firebaseConfig);
             const auth = sdk.getAuth(app);
@@ -378,7 +359,6 @@
               }
             });
 
-            // 사용자 실서버 프로젝트(ent-iptv-19c2b)에 직접 익명 인증 연결
             await sdk.signInAnonymously(auth);
           } catch (err) {
             console.error('Firebase init/auth error:', err);
@@ -403,7 +383,6 @@
         };
       }, [fbSdkLoaded]);
 
-      // Firestore 경로 헬퍼
       const getPublicCol = (colName) => {
         const sdk = window.__ENT_FB_SDK__;
         const { db, appId } = fbRef.current;
@@ -418,7 +397,6 @@
         return sdk.doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId));
       };
 
-      // Firestore 안전 쓰기/삭제 래퍼
       const saveDocToCloud = async (colName, docId, dataObj) => {
         if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return false;
         try {
@@ -445,7 +423,6 @@
         }
       };
 
-      // 2단계: 인증 완료 후 모든 컬렉션 실시간 구독
       useEffect(() => {
         if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return;
         const sdk = window.__ENT_FB_SDK__;
@@ -580,7 +557,6 @@
         };
       }, [fbUser]);
 
-      // 만료된 편집 잠금 주기적 정리
       useEffect(() => {
         const timer = setInterval(() => {
           const now = Date.now();
@@ -600,7 +576,6 @@
         return () => clearInterval(timer);
       }, []);
 
-      // 날짜 / 월 / 상품 계산 헬퍼 함수
       const getRecordMonthKey = (scheduledDate) => {
         const match = String(scheduledDate || '').trim().match(/^(\d{4})-(\d{2})/);
         return match ? `${match[1]}-${match[2]}` : 'UNDECIDED';
@@ -693,7 +668,6 @@
         return parts.length > 2 ? `${parts[0]} ${parts[1]} ****` : `${parts[0]} ****`;
       };
 
-      // 현재 로그인 회원 최신 정보 동기화
       const activeMember = useMemo(() => {
         if (!currentMember) return null;
         return members.find(m => m.username === currentMember.username) || currentMember;
@@ -701,7 +675,6 @@
 
       const isAdmin = activeMember?.role === 'admin';
 
-      // 작업 로그 기록 함수 (Firestore 실시간 저장)
       const addAuditLog = (actionType, targetCustomer, detailMessage, actorOverride = null) => {
         const actor = actorOverride || activeMember || currentMember;
         const nowMs = Date.now();
@@ -731,7 +704,6 @@
 
       const currentMemberCompany = getMemberCompany(activeMember);
 
-      // 동시 수정 잠금 헬퍼
       const getOtherActiveLock = (recordId) => {
         if (!recordId) return null;
         const lock = editLocks[recordId];
@@ -818,7 +790,6 @@
         return String(rawName).trim().split(' ')[0];
       };
 
-      // 공사업체별 직원 목록 ((주)이앤티 전직원, 투썬네트워크 하형준·이근 + 해당 업체 등록 직원)
       const getStaffListForCompany = (companyName) => {
         const comp = String(companyName || '').trim();
         if (!comp || comp === 'ALL' || comp === '(주)이앤티') {
@@ -841,14 +812,12 @@
         return Array.from(set);
       };
 
-      // 권한별 조회 범위
       const accessibleRecords = useMemo(() => {
         if (!activeMember) return [];
         if (isAdmin) return records;
         return records.filter(r => String(r.company || '').trim() === currentMemberCompany);
       }, [records, activeMember, isAdmin, currentMemberCompany]);
 
-      // 동적 옵션 목록
       const allAgencyOptions = useMemo(() => {
         const set = new Set(agencyOptions);
         records.forEach(r => { if (r.agencyName && String(r.agencyName).trim()) set.add(String(r.agencyName).trim()); });
@@ -905,7 +874,6 @@
         });
       }, [accessibleRecords]);
 
-      // 대시보드 상품별 현황 통계
       const productSummary = useMemo(() => {
         const calc = (list) => ({
           count: list.length,
@@ -920,7 +888,6 @@
         return items;
       }, [accessibleRecords, allProductOptions]);
 
-      // 대시보드 선택 상품 기준 6종 상태 통계
       const dashboardScopedRecords = useMemo(() => {
         if (productFilter === 'ALL') return accessibleRecords;
         return accessibleRecords.filter(r => (r.workType || '단체형IPTV').trim() === productFilter);
@@ -942,7 +909,6 @@
         };
       }, [dashboardScopedRecords]);
 
-      // 필터링 + 정렬
       const filteredRecords = useMemo(() => {
         const list = accessibleRecords.filter(r => {
           const rem = (r.remarks || '').trim();
@@ -996,7 +962,6 @@
 
       const pendingMembers = useMemo(() => members.filter(m => m.status === 'pending'), [members]);
 
-      // 정렬 핸들러
       const handleSort = (key) => {
         setSortConfig(prev => {
           if (prev.key !== key) return { key, direction: 'asc' };
@@ -1027,7 +992,6 @@
         }
       };
 
-      // 로그인 / 회원가입
       const handleLoginSubmit = (e) => {
         e.preventDefault();
         setAuthNotice({ type: '', message: '' });
@@ -1092,7 +1056,6 @@
         setAuthNotice({ type: 'success', message: `[${newMem.name}님] 회원가입 승인 요청이 전송되었습니다! 대표님 승인 후 로그인하실 수 있습니다.` });
       };
 
-      // 옵션 직접 추가 핸들러
       const saveOptionsToCloud = (nextAgencies, nextCompanies, nextProducts) => {
         saveDocToCloud('settings', 'options', {
           agencyOptions: nextAgencies,
@@ -1135,7 +1098,6 @@
         saveOptionsToCloud(agencyOptions, companyOptions, next);
       };
 
-      // 공사담당자 추가/제거
       const handleAddWorkerFromSelect = (name) => {
         if (!name) return;
         setFormData(prev => {
@@ -1161,7 +1123,6 @@
         setFormData(prev => ({ ...prev, workers: (prev.workers || []).filter(w => w !== name) }));
       };
 
-      // 신규/수정 모달 열기
       const handleOpenModal = (rec = null) => {
         if (rec) {
           const activeLock = getOtherActiveLock(rec.id);
@@ -1244,7 +1205,6 @@
         });
       };
 
-      // 저장 (등록/수정) -> Firestore 즉시 저장
       const handleSubmit = async (e) => {
         e.preventDefault();
         const isIptv = isIptvProduct(formData.workType);
@@ -1310,7 +1270,6 @@
         setEditingId(null);
       };
 
-      // 단건/일괄 삭제
       const handleDelete = async (e) => {
         e.preventDefault();
         const validPw = activeMember?.password || 'ronaldono9!@';
@@ -1377,7 +1336,6 @@
         addAuditLog('수정', record.customer, `상태 변경: [${record.remarks}] → [${newRemarks}]`);
       };
 
-      // 공지사항
       const handleSaveNotice = async (e) => {
         e.preventDefault();
         if (!noticeForm.title.trim() || !noticeForm.content.trim()) return;
@@ -1406,7 +1364,6 @@
         addAuditLog('공지', target?.title || '공지', '공지사항 삭제');
       };
 
-      // 회원관리
       const handleMemberStatusUpdate = async (memId, status, role = null) => {
         const target = members.find(m => m.id === memId);
         if (!target) return;
@@ -1449,7 +1406,6 @@
         addAuditLog('회원관리', target?.name || '-', `회원 계정 삭제 (아이디: ${target?.username})`);
       };
 
-      // 첨부파일
       const handleAttachmentUpload = async (e, record) => {
         const files = Array.from(e.target.files || []);
         e.target.value = '';
@@ -1507,7 +1463,6 @@
       const isPdfAttachment = (att) => att?.category === 'PDF' || String(att?.dataUrl || '').startsWith('data:application/pdf') || /\.pdf$/i.test(att?.name || '');
       const activeAttachmentRecord = useMemo(() => records.find(r => r.id === attachmentModalRecordId) || null, [records, attachmentModalRecordId]);
 
-      // 클립보드 복사 & 캘린더 계산
       const copyTextToClipboard = (text, label = '일정 정보가') => {
         try {
           const textarea = document.createElement('textarea');
@@ -1607,7 +1562,6 @@
         setSelectedCalendarDate('');
       };
 
-      // 엑셀(CSV) 내보내기
       const handleExportCSV = () => {
         const headers = isAdmin
           ? ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '정산금액', '개통예정일', '비고', '특이사항']
@@ -1648,7 +1602,6 @@
         document.body.removeChild(link);
       };
 
-      // 전체 데이터 JSON 백업 내보내기
       const handleExportBackupJSON = () => {
         try {
           const backupPayload = {
@@ -1675,7 +1628,6 @@
         }
       };
 
-      // JSON 백업 파일 복원 -> Firestore 일괄 업로드
       const handleImportBackupJSON = (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
@@ -1747,7 +1699,6 @@
         return (
           <div className="min-h-screen bg-gradient-to-br from-[#041436] via-[#07245E] to-[#0f357c] flex items-center justify-center p-4">
             <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/15">
-              {/* 좌측 브랜드 패널 */}
               <div className="lg:col-span-5 bg-gradient-to-b from-[#07245E] to-[#04163b] text-white p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">
                 <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#F4BE17] via-amber-300 to-[#F4BE17]" />
                 <div>
@@ -1783,7 +1734,6 @@
                 <p className="text-[11px] text-blue-200/60 mt-6">© (주)이앤티 Electric &amp; Telecom. All rights reserved.</p>
               </div>
 
-              {/* 우측 로그인 / 회원가입 폼 */}
               <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
                 <div className="flex rounded-xl bg-slate-100 p-1 mb-6">
                   <button
@@ -1890,7 +1840,6 @@
       // ================= 메인 대시보드 및 리스트 화면 =================
       return (
         <div className="min-h-screen bg-slate-100 pb-24 sm:pb-12">
-          {/* 상단 브랜드 헤더 */}
           <header className="bg-gradient-to-r from-[#041436] via-[#07245E] to-[#0a2f78] text-white sticky top-0 z-30 shadow-lg border-b-2 border-[#F4BE17]">
             <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3">
@@ -1980,7 +1929,6 @@
           </header>
 
           <main className="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 space-y-4">
-            {/* 1. 대시보드 - 상품별 현황 카드 */}
             {dbStatus === 'error' && dbErrorMessage && (
               <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-start gap-2">
                 <Icons.AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
@@ -1990,6 +1938,7 @@
                 </div>
               </div>
             )}
+
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
@@ -2028,7 +1977,6 @@
               </div>
             </section>
 
-            {/* 2. 대시보드 - 6종 진행상태 요약 카드 (클릭 시 필터 + 날짜 정렬) */}
             <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {[
                 { key: 'ALL', label: '전체 내역', bar: 'bg-[#07245E]', badge: 'text-[#07245E]' },
@@ -2070,7 +2018,6 @@
               })}
             </section>
 
-            {/* 3. 공지사항 보드 */}
             <section className="bg-white rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-[#07245E] p-3.5 sm:p-4">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <h2 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
@@ -2129,7 +2076,6 @@
               </div>
             </section>
 
-            {/* 4. 검색 · 필터 · 보기전환 · 액션 바 */}
             <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-4 space-y-3">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                 <div className="relative flex-1">
@@ -2138,7 +2084,7 @@
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="고객명, 가입번호, 주소, 유치점, 담당자, 날짜(예: 2024-04) 통합 검색..."
+                    placeholder="고객명, 연락처, 가입번호, 주소, 유치점, 담당자, 날짜(예: 2026-04) 통합 검색..."
                     className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#07245E]"
                   />
                 </div>
@@ -2184,7 +2130,6 @@
                 </div>
               </div>
 
-              {/* 세부 필터 드롭다운 행 */}
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <select value={agencyFilter} onChange={e => setAgencyFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 대리점명</option>
@@ -2241,7 +2186,6 @@
                 </button>
               </div>
 
-              {/* 다중 선택 일괄 작업 바 */}
               {selectedIds.length > 0 && (
                 <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-extrabold text-[#07245E]">{selectedIds.length}건 선택됨</span>
@@ -2272,7 +2216,7 @@
               )}
             </section>
 
-            {/* 5. 캘린더 뷰 */}
+            {/* 캘린더 뷰 */}
             {viewMode === 'CALENDAR' && (
               <section className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 <div className="p-4 bg-gradient-to-r from-[#07245E]/[0.05] to-blue-50/40 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2365,7 +2309,6 @@
                   })}
                 </div>
 
-                {/* 캘린더 하단 일정 상세 카드 */}
                 <div className="p-4 bg-slate-50/70 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
@@ -2439,7 +2382,7 @@
               </section>
             )}
 
-            {/* 6. 모바일 최적화 카드 리스트 뷰 */}
+            {/* 모바일 최적화 카드 리스트 뷰 */}
             <section className={`${viewMode === 'CARD' ? 'block' : (viewMode === 'TABLE' || viewMode === 'CALENDAR') ? 'hidden' : 'block lg:hidden'} space-y-3`}>
               {filteredRecords.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
@@ -2584,7 +2527,7 @@
               )}
             </section>
 
-            {/* 7. PC / 태블릿 테이블 뷰 */}
+            {/* PC / 태블릿 테이블 뷰 */}
             <section className={`${viewMode === 'TABLE' ? 'block' : (viewMode === 'CARD' || viewMode === 'CALENDAR') ? 'hidden' : 'hidden lg:block'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto`}>
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
@@ -2863,7 +2806,7 @@
             </div>
           )}
 
-          {/* 신규 내역 등록 / 수정 모달 (모바일 바텀시트 + 상/하단 고정 스크롤 최적화) */}
+          {/* 신규 내역 등록 / 수정 모달 */}
           {isModalOpen && (
             <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
               <div className="bg-white w-full sm:max-w-2xl h-[94dvh] sm:h-auto sm:max-h-[90dvh] rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
@@ -2889,7 +2832,6 @@
                 <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs pb-2">
-                      {/* 대리점명 + 직접 추가 */}
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="font-bold text-slate-700">대리점명 *</label>
@@ -2906,7 +2848,6 @@
                         )}
                       </div>
 
-                      {/* 공사업체 + 직접 추가 */}
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="font-bold text-slate-700">공사업체 *</label>
@@ -2929,7 +2870,6 @@
                         )}
                       </div>
 
-                      {/* 상품명 + 직접 추가 */}
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="font-bold text-slate-700">상품명 *</label>
@@ -2946,7 +2886,6 @@
                         )}
                       </div>
 
-                      {/* 직원명 (신규 등록 시 고정) */}
                       <div>
                         <label className="font-bold text-slate-700 block mb-1">직원명 (등록자)</label>
                         {editingId && isAdmin ? (
@@ -2995,7 +2934,6 @@
                         <input type="date" required value={formData.scheduledDate} onChange={e => setFormData({ ...formData, scheduledDate: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl cursor-pointer bg-white" />
                       </div>
 
-                      {/* 공사담당자 (드롭다운 필터 + 일용직 수기 추가) */}
                       <div className="sm:col-span-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <label className="font-extrabold text-[#07245E] block">공사담당자 (중복선택 · 일용직 수기추가)</label>
@@ -3063,7 +3001,6 @@
                         </div>
                       </div>
 
-                      {/* 상품별 회선수 / 난개통 회선수 / 단가 / 금액 입력 영역 */}
                       <div className="sm:col-span-3 bg-blue-50/60 p-3.5 rounded-xl border border-blue-200 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <span className="font-extrabold text-[#07245E]">[{formData.workType}] 회선수 및 정산 입력</span>
@@ -3116,6 +3053,14 @@
                                     ))}
                                   </div>
                                 )}
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-slate-700">구분:</span>
+                                  {SERVICE_ACTION_LIST.map(act => (
+                                    <button key={act} type="button" onClick={() => setFormData({ ...formData, serviceAction: act })} className={`px-3 py-1.5 sm:py-1 rounded-lg font-bold border ${formData.serviceAction === act ? 'bg-[#07245E] text-white border-[#07245E]' : 'bg-white text-slate-600 border-slate-300'}`}>
+                                      {act}
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
                             )}
 
@@ -3264,7 +3209,6 @@
                     </div>
                   </div>
 
-                  {/* 하단 고정 액션 바 */}
                   <div
                     className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0"
                     style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
