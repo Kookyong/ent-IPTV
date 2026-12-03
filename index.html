@@ -16,6 +16,18 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- (주)이앤티 Firebase 실서버 프로젝트 설정 -->
+  <script>
+    window.__app_id = "ent-iptv-19c2b";
+    window.__firebase_config = {
+      apiKey: "AIzaSyAcyiIlUzstDlR8gZ3tYJ9TgeJC3Nq4dt8",
+      authDomain: "ent-iptv-19c2b.firebaseapp.com",
+      projectId: "ent-iptv-19c2b",
+      storageBucket: "ent-iptv-19c2b.firebasestorage.app",
+      messagingSenderId: "346522180445",
+      appId: "1:346522180445:web:74d8708b75aba8771c26b4"
+    };
+  </script>
   <!-- Firebase 11.6.1 Modular SDK (정식 클라우드 DB 연동) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -118,6 +130,7 @@
       Megaphone: (p) => <Icon {...p} path={<><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></>} />,
       History: (p) => <Icon {...p} path={<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>} />,
       Copy: (p) => <Icon {...p} path={<><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>} />,
+      Phone: (p) => <Icon {...p} path={<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>} />,
       ChevronLeft: (p) => <Icon {...p} path={<polyline points="15 18 9 12 15 6"/>} />,
       ChevronRight: (p) => <Icon {...p} path={<polyline points="9 18 15 12 9 6"/>} />
     };
@@ -182,6 +195,10 @@
       unitPrice: BASE_UNIT_PRICE,
       customAmount: '',
       cctvLocation: '실내형',
+      cctvIndoorModel: '',
+      cctvIndoorMac: '',
+      cctvOutdoorModel: '',
+      cctvOutdoorMac: '',
       serviceAction: '신규',
       isDifficult: false,
       difficultLines: 0,
@@ -189,6 +206,7 @@
       manager: '',
       contact: '',
       customer: '',
+      customerContact: '',
       address: '',
       internetLines: 0,
       iptvLines: 1,
@@ -337,7 +355,7 @@
         const initFirebase = async () => {
           try {
             const sdk = window.__ENT_FB_SDK__;
-            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const appId = "ent-iptv-19c2b";
             if (typeof __firebase_config === 'undefined' || !__firebase_config) {
               setDbStatus('error');
               setDbErrorMessage('Firebase 환경 설정(__firebase_config)이 없어 로컬 모드로 동작합니다.');
@@ -360,16 +378,17 @@
               }
             });
 
-            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-              await sdk.signInWithCustomToken(auth, __initial_auth_token);
-            } else {
-              await sdk.signInAnonymously(auth);
-            }
+            // 사용자 실서버 프로젝트(ent-iptv-19c2b)에 직접 익명 인증 연결
+            await sdk.signInAnonymously(auth);
           } catch (err) {
             console.error('Firebase init/auth error:', err);
             if (!cancelled) {
               setDbStatus('error');
-              setDbErrorMessage('클라우드 DB 인증 연결에 실패했습니다.');
+              setDbErrorMessage(
+                err?.code === 'auth/admin-restricted-operation' || err?.code === 'auth/operation-not-allowed'
+                  ? 'Firebase 콘솔 > Authentication > 로그인 방법에서 [익명]을 사용 설정해주세요.'
+                  : `클라우드 DB 인증 오류 (${err?.code || '연결 실패'})`
+              );
             }
           }
         };
@@ -656,6 +675,11 @@
         return parts.length === 3 ? `${parts[0]}-****-${parts[2]}` : '****';
       };
 
+      const getTelHref = (phone) => {
+        const digits = String(phone || '').replace(/[^0-9+*#]/g, '');
+        return digits ? `tel:${digits}` : '';
+      };
+
       const maskAddress = (a) => {
         if (!a) return '-';
         const parts = String(a).trim().split(' ');
@@ -928,9 +952,14 @@
           const q = searchQuery.toLowerCase();
           return (
             (r.customer && r.customer.toLowerCase().includes(q)) ||
+            (r.customerContact && r.customerContact.toLowerCase().includes(q)) ||
             (r.agencyName && r.agencyName.toLowerCase().includes(q)) ||
             (r.company && r.company.toLowerCase().includes(q)) ||
             (r.workType && r.workType.toLowerCase().includes(q)) ||
+            (r.cctvIndoorModel && r.cctvIndoorModel.toLowerCase().includes(q)) ||
+            (r.cctvIndoorMac && r.cctvIndoorMac.toLowerCase().includes(q)) ||
+            (r.cctvOutdoorModel && r.cctvOutdoorModel.toLowerCase().includes(q)) ||
+            (r.cctvOutdoorMac && r.cctvOutdoorMac.toLowerCase().includes(q)) ||
             (r.manager && r.manager.toLowerCase().includes(q)) ||
             (r.branch && r.branch.toLowerCase().includes(q)) ||
             (r.staffName && r.staffName.toLowerCase().includes(q)) ||
@@ -1161,6 +1190,10 @@
             unitPrice: isIptvProduct(rec.workType) ? BASE_UNIT_PRICE : (Number(rec.unitPrice) || 0),
             customAmount: rec.customAmount !== undefined ? rec.customAmount : '',
             cctvLocation: rec.cctvLocation || '실내형',
+            cctvIndoorModel: rec.cctvIndoorModel || '',
+            cctvIndoorMac: rec.cctvIndoorMac || '',
+            cctvOutdoorModel: rec.cctvOutdoorModel || '',
+            cctvOutdoorMac: rec.cctvOutdoorMac || '',
             serviceAction: rec.serviceAction || '신규',
             attachments: Array.isArray(rec.attachments) ? rec.attachments : []
           });
@@ -1237,6 +1270,10 @@
           unitPrice: unitP,
           customAmount: computedAmt,
           cctvLocation: isCctvProduct(formData.workType) ? (formData.cctvLocation || '실내형') : '',
+          cctvIndoorModel: isCctvProduct(formData.workType) ? String(formData.cctvIndoorModel || '').trim() : '',
+          cctvIndoorMac: isCctvProduct(formData.workType) ? String(formData.cctvIndoorMac || '').trim() : '',
+          cctvOutdoorModel: isCctvProduct(formData.workType) ? String(formData.cctvOutdoorModel || '').trim() : '',
+          cctvOutdoorMac: isCctvProduct(formData.workType) ? String(formData.cctvOutdoorMac || '').trim() : '',
           serviceAction: (isCctvProduct(formData.workType) || isWifiProduct(formData.workType)) ? (formData.serviceAction || '신규') : '',
           createdBy: activeMember?.username || 'ent2103',
           updatedAt: Date.now()
@@ -1566,8 +1603,8 @@
       // 엑셀(CSV) 내보내기
       const handleExportCSV = () => {
         const headers = isAdmin
-          ? ['No.', '대리점명', '공사업체', '상품명', '상품세부', '직원명(등록자)', '공사담당자', '유치점', '유치자', '연락처', '고객명', '가입번호', '주소', '회선수', '난개통회선', '정산금액', '개통예정일', '비고', '특이사항']
-          : ['No.', '대리점명', '공사업체', '상품명', '상품세부', '직원명(등록자)', '공사담당자', '유치점', '유치자', '연락처', '고객명', '가입번호', '주소', '회선수', '난개통회선', '개통예정일', '비고', '특이사항'];
+          ? ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '정산금액', '개통예정일', '비고', '특이사항']
+          : ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '개통예정일', '비고', '특이사항'];
         const rows = filteredRecords.map((r, i) => {
           const base = [
             i + 1,
@@ -1575,12 +1612,17 @@
             r.company || '-',
             r.workType || '단체형IPTV',
             getProductSubBadge(r) || '-',
+            r.cctvIndoorModel || '-',
+            r.cctvIndoorMac || '-',
+            r.cctvOutdoorModel || '-',
+            r.cctvOutdoorMac || '-',
             r.staffName || '-',
             getWorkersList(r).join(', '),
             r.branch || '-',
             r.manager || '-',
             isMasked ? maskPhone(r.contact) : r.contact,
             r.customer,
+            isMasked ? maskPhone(r.customerContact) : (r.customerContact || '-'),
             isMasked ? maskSubNumber(r.subNumber) : r.subNumber,
             isMasked ? maskAddress(r.address) : r.address,
             getDisplayLines(r),
@@ -2353,6 +2395,20 @@
                             <div className="space-y-1 text-slate-700">
                               <div><span className="text-slate-400 font-semibold inline-block w-24">가입번호 :</span> <strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(rec.subNumber) : (rec.subNumber || '-')}</strong></div>
                               <div><span className="text-slate-400 font-semibold inline-block w-24">고객명 :</span> <strong className="text-slate-900">{rec.customer || '-'}</strong></div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-slate-400 font-semibold inline-block w-24 shrink-0">고객연락처 :</span>
+                                {rec.customerContact ? (
+                                  <a
+                                    href={getTelHref(rec.customerContact)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono font-bold"
+                                  >
+                                    <Icons.Phone className="w-3 h-3" />
+                                    <span>{isMasked ? maskPhone(rec.customerContact) : rec.customerContact}</span>
+                                  </a>
+                                ) : (
+                                  <strong className="text-slate-400">-</strong>
+                                )}
+                              </div>
                               <div className="flex"><span className="text-slate-400 font-semibold inline-block w-24 shrink-0">주소 :</span> <strong className="text-slate-800 break-words">{isMasked ? maskAddress(rec.address) : (rec.address || '-')}</strong></div>
                               <div><span className="text-slate-400 font-semibold inline-block w-24">회선수 :</span> <strong className="text-blue-900">{getDisplayLines(rec)}회선</strong></div>
                               <div><span className="text-slate-400 font-semibold inline-block w-24">개통예정일자 :</span> <strong className="font-mono">{rec.scheduledDate || '-'}</strong></div>
@@ -2412,6 +2468,20 @@
                       <div className="grid grid-cols-2 gap-1.5 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                         <div><span className="text-slate-400">가입번호:</span> <strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(rec.subNumber) : (rec.subNumber || '-')}</strong></div>
                         <div><span className="text-slate-400">개통예정:</span> <strong className="font-mono">{rec.scheduledDate || '-'}</strong></div>
+                        <div className="col-span-2 flex items-center justify-between gap-2">
+                          <div className="truncate">
+                            <span className="text-slate-400">고객연락처:</span>{' '}
+                            <strong className="font-mono text-slate-800">{rec.customerContact ? (isMasked ? maskPhone(rec.customerContact) : rec.customerContact) : '-'}</strong>
+                          </div>
+                          {rec.customerContact && (
+                            <a
+                              href={getTelHref(rec.customerContact)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shrink-0 shadow-sm"
+                            >
+                              <Icons.Phone className="w-3 h-3" /> 전화걸기
+                            </a>
+                          )}
+                        </div>
                         <div><span className="text-slate-400">유치점:</span> <strong>{rec.branch || '-'}</strong></div>
                         <div>
                           <span className="text-slate-400">회선수:</span>{' '}
@@ -2423,6 +2493,24 @@
                           <span className="text-slate-400">공사담당자:</span>{' '}
                           <span className="font-bold text-slate-700">{workers.length > 0 ? workers.join(', ') : '미지정'}</span>
                         </div>
+                        {isCctvProduct(rec.workType) && (rec.cctvIndoorModel || rec.cctvIndoorMac || rec.cctvOutdoorModel || rec.cctvOutdoorMac) && (
+                          <div className="col-span-2 pt-1.5 border-t border-slate-200 space-y-1">
+                            {(rec.cctvIndoorModel || rec.cctvIndoorMac) && (
+                              <div className="text-[11px]">
+                                <span className="text-slate-500 font-bold">실내형:</span>{' '}
+                                <span className="font-semibold text-slate-800">{rec.cctvIndoorModel || '-'}</span>
+                                {rec.cctvIndoorMac && <span className="ml-1.5 font-mono text-indigo-700">MAC: {rec.cctvIndoorMac}</span>}
+                              </div>
+                            )}
+                            {(rec.cctvOutdoorModel || rec.cctvOutdoorMac) && (
+                              <div className="text-[11px]">
+                                <span className="text-slate-500 font-bold">실외형:</span>{' '}
+                                <span className="font-semibold text-slate-800">{rec.cctvOutdoorModel || '-'}</span>
+                                {rec.cctvOutdoorMac && <span className="ml-1.5 font-mono text-indigo-700">MAC: {rec.cctvOutdoorMac}</span>}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {isAdmin && (
                           <div className="col-span-2 pt-1 border-t border-slate-200 flex justify-between">
                             <span className="text-slate-500 font-bold">정산금액</span>
@@ -2482,6 +2570,7 @@
                     <th onClick={() => handleSort('workers')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">공사담당자{renderSortIndicator('workers')}</th>
                     <th onClick={() => handleSort('branch')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">유치점{renderSortIndicator('branch')}</th>
                     <th onClick={() => handleSort('customer')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">고객명{renderSortIndicator('customer')}</th>
+                    <th className="py-3 px-2.5 whitespace-nowrap">고객연락처</th>
                     <th className="py-3 px-2.5 whitespace-nowrap">가입번호</th>
                     <th onClick={() => handleSort('lines')} className="py-3 px-2.5 text-right cursor-pointer hover:bg-slate-100 whitespace-nowrap">회선수{renderSortIndicator('lines')}</th>
                     {isAdmin && (
@@ -2496,7 +2585,7 @@
                 <tbody className="divide-y divide-slate-100">
                   {filteredRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={isAdmin ? 16 : 15} className="py-12 text-center text-slate-400">
+                      <td colSpan={isAdmin ? 17 : 16} className="py-12 text-center text-slate-400">
                         조회된 구내공사 내역이 없습니다. 우측 상단 <strong>[+ 신규 등록]</strong> 버튼으로 내역을 등록해주세요.
                       </td>
                     </tr>
@@ -2517,6 +2606,20 @@
                           <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <div className="font-bold text-indigo-800">{rec.workType || '단체형IPTV'}</div>
                             {subBadge && <div className="text-[10px] text-slate-500">{subBadge}</div>}
+                            {isCctvProduct(rec.workType) && (rec.cctvIndoorModel || rec.cctvIndoorMac || rec.cctvOutdoorModel || rec.cctvOutdoorMac) && (
+                              <div className="mt-1 space-y-0.5 text-[10px] text-slate-600">
+                                {(rec.cctvIndoorModel || rec.cctvIndoorMac) && (
+                                  <div className="truncate">
+                                    <span className="font-bold text-slate-700">실내:</span> {rec.cctvIndoorModel || '-'}{rec.cctvIndoorMac ? ` (${rec.cctvIndoorMac})` : ''}
+                                  </div>
+                                )}
+                                {(rec.cctvOutdoorModel || rec.cctvOutdoorMac) && (
+                                  <div className="truncate">
+                                    <span className="font-bold text-slate-700">실외:</span> {rec.cctvOutdoorModel || '-'}{rec.cctvOutdoorMac ? ` (${rec.cctvOutdoorMac})` : ''}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-2.5 whitespace-nowrap text-slate-600 font-semibold">{rec.staffName || '-'}</td>
                           <td className="py-2.5 px-2.5">
@@ -2539,6 +2642,20 @@
                               <div className="mt-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold border border-amber-300">
                                 🔒 {otherLock.editorName} 수정중
                               </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            {rec.customerContact ? (
+                              <a
+                                href={getTelHref(rec.customerContact)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono font-bold transition-colors"
+                                title="클릭하여 바로 전화걸기"
+                              >
+                                <Icons.Phone className="w-3 h-3 shrink-0" />
+                                <span>{isMasked ? maskPhone(rec.customerContact) : rec.customerContact}</span>
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">-</span>
                             )}
                           </td>
                           <td className="py-2.5 px-2.5 font-mono text-blue-700 whitespace-nowrap">{isMasked ? maskSubNumber(rec.subNumber) : (rec.subNumber || '-')}</td>
@@ -2631,11 +2748,54 @@
                   <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
                     <div><span className="text-slate-400 block">가입번호</span><strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(detailRecord.subNumber) : (detailRecord.subNumber || '-')}</strong></div>
                     <div><span className="text-slate-400 block">개통예정일</span><strong className="font-mono">{detailRecord.scheduledDate || '-'}</strong></div>
+                    <div>
+                      <span className="text-slate-400 block">고객연락처</span>
+                      {detailRecord.customerContact ? (
+                        <a
+                          href={getTelHref(detailRecord.customerContact)}
+                          className="mt-0.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold shadow-sm"
+                        >
+                          <Icons.Phone className="w-3.5 h-3.5" />
+                          <span>{isMasked ? maskPhone(detailRecord.customerContact) : detailRecord.customerContact}</span>
+                        </a>
+                      ) : (
+                        <strong className="font-mono text-slate-500">-</strong>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">유치자 연락처</span>
+                      {detailRecord.contact ? (
+                        <a
+                          href={getTelHref(detailRecord.contact)}
+                          className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-mono font-bold"
+                        >
+                          <Icons.Phone className="w-3 h-3" />
+                          <span>{isMasked ? maskPhone(detailRecord.contact) : detailRecord.contact}</span>
+                        </a>
+                      ) : (
+                        <strong className="font-mono text-slate-500">-</strong>
+                      )}
+                    </div>
                     <div><span className="text-slate-400 block">유치점 / 유치자</span><strong>{detailRecord.branch || '-'} / {detailRecord.manager || '-'}</strong></div>
-                    <div><span className="text-slate-400 block">연락처</span><strong className="font-mono">{isMasked ? maskPhone(detailRecord.contact) : (detailRecord.contact || '-')}</strong></div>
-                    <div><span className="text-slate-400 block">등록자</span><strong>{detailRecord.staffName || '-'}</strong></div>
-                    <div><span className="text-slate-400 block">진행상태</span><strong className="text-[#07245E]">{detailRecord.remarks || '개통예정'}</strong></div>
+                    <div><span className="text-slate-400 block">등록자 / 진행상태</span><strong>{detailRecord.staffName || '-'} · <span className="text-[#07245E]">{detailRecord.remarks || '개통예정'}</span></strong></div>
                     <div className="col-span-2"><span className="text-slate-400 block">공사담당자</span><strong>{getWorkersList(detailRecord).length > 0 ? getWorkersList(detailRecord).join(', ') : '미지정'}</strong></div>
+                    {isCctvProduct(detailRecord.workType) && (
+                      <div className="col-span-2 bg-white p-3 rounded-xl border border-indigo-200 space-y-2">
+                        <span className="text-[11px] font-extrabold text-[#07245E] block">CCTV 실내형 / 실외형 모델명 · 맥번호</span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                            <div className="text-[11px] font-bold text-slate-500 mb-0.5">실내형</div>
+                            <div className="text-xs text-slate-800">모델명: <strong>{detailRecord.cctvIndoorModel || '-'}</strong></div>
+                            <div className="text-xs text-indigo-800 font-mono mt-0.5">맥번호: <strong>{detailRecord.cctvIndoorMac || '-'}</strong></div>
+                          </div>
+                          <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                            <div className="text-[11px] font-bold text-slate-500 mb-0.5">실외형</div>
+                            <div className="text-xs text-slate-800">모델명: <strong>{detailRecord.cctvOutdoorModel || '-'}</strong></div>
+                            <div className="text-xs text-indigo-800 font-mono mt-0.5">맥번호: <strong>{detailRecord.cctvOutdoorMac || '-'}</strong></div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <div className="col-span-2"><span className="text-slate-400 block">설치 주소</span><strong>{isMasked ? maskAddress(detailRecord.address) : (detailRecord.address || '-')}</strong></div>
                     <div>
                       <span className="text-slate-400 block">회선수</span>
@@ -2775,8 +2935,25 @@
                         <input type="text" required value={formData.customer} onChange={e => setFormData({ ...formData, customer: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl" />
                       </div>
                       <div>
+                        <label className="font-bold text-emerald-700 block mb-1">고객연락처</label>
+                        <input type="tel" placeholder="010-0000-0000" value={formData.customerContact || ''} onChange={e => setFormData({ ...formData, customerContact: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-emerald-300 rounded-xl font-mono bg-emerald-50/30" />
+                      </div>
+                      <div>
                         <label className="font-bold text-slate-700 block mb-1">가입번호 *</label>
                         <input type="text" required value={formData.subNumber} onChange={e => setFormData({ ...formData, subNumber: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl font-mono" />
+                      </div>
+
+                      <div>
+                        <label className="font-bold text-slate-700 block mb-1">유치점</label>
+                        <input type="text" value={formData.branch} onChange={e => setFormData({ ...formData, branch: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl" />
+                      </div>
+                      <div>
+                        <label className="font-bold text-slate-700 block mb-1">유치자</label>
+                        <input type="text" value={formData.manager} onChange={e => setFormData({ ...formData, manager: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl" />
+                      </div>
+                      <div>
+                        <label className="font-bold text-slate-700 block mb-1">유치자 연락처</label>
+                        <input type="tel" placeholder="010-0000-0000" value={formData.contact} onChange={e => setFormData({ ...formData, contact: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl font-mono" />
                       </div>
 
                       <div>
@@ -2922,16 +3099,60 @@
                                     ))}
                                   </div>
                                 )}
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-slate-700">구분:</span>
-                                  {SERVICE_ACTION_LIST.map(act => (
-                                    <button key={act} type="button" onClick={() => setFormData({ ...formData, serviceAction: act })} className={`px-3 py-1.5 sm:py-1 rounded-lg font-bold border ${formData.serviceAction === act ? 'bg-[#07245E] text-white border-[#07245E]' : 'bg-white text-slate-600 border-slate-300'}`}>
-                                      {act}
-                                    </button>
-                                  ))}
+                              </div>
+                            )}
+
+                            {isCctvProduct(formData.workType) && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white p-3 rounded-xl border border-indigo-200">
+                                <div className="space-y-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                                  <div className="text-[11px] font-extrabold text-[#07245E]">실내형 모델명 / 맥번호</div>
+                                  <div>
+                                    <label className="text-[11px] font-bold text-slate-600 block mb-0.5">실내형 모델명</label>
+                                    <input
+                                      type="text"
+                                      placeholder="예: QND-8080R"
+                                      value={formData.cctvIndoorModel || ''}
+                                      onChange={e => setFormData({ ...formData, cctvIndoorModel: e.target.value })}
+                                      className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[11px] font-bold text-slate-600 block mb-0.5">실내형 맥번호 (MAC)</label>
+                                    <input
+                                      type="text"
+                                      placeholder="예: 00:11:22:33:44:55"
+                                      value={formData.cctvIndoorMac || ''}
+                                      onChange={e => setFormData({ ...formData, cctvIndoorMac: e.target.value })}
+                                      className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-mono"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="space-y-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                                  <div className="text-[11px] font-extrabold text-[#07245E]">실외형 모델명 / 맥번호</div>
+                                  <div>
+                                    <label className="text-[11px] font-bold text-slate-600 block mb-0.5">실외형 모델명</label>
+                                    <input
+                                      type="text"
+                                      placeholder="예: QNO-8080R"
+                                      value={formData.cctvOutdoorModel || ''}
+                                      onChange={e => setFormData({ ...formData, cctvOutdoorModel: e.target.value })}
+                                      className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[11px] font-bold text-slate-600 block mb-0.5">실외형 맥번호 (MAC)</label>
+                                    <input
+                                      type="text"
+                                      placeholder="예: AA:BB:CC:DD:EE:FF"
+                                      value={formData.cctvOutdoorMac || ''}
+                                      onChange={e => setFormData({ ...formData, cctvOutdoorMac: e.target.value })}
+                                      className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-mono"
+                                    />
+                                  </div>
                                 </div>
                               </div>
                             )}
+
                             <div className={`grid ${isAdmin ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'} gap-2.5 sm:gap-3`}>
                               <div>
                                 <label className="font-bold text-slate-700 block mb-1">회선수 *</label>
