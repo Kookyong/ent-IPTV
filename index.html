@@ -384,11 +384,14 @@
             console.error('Firebase init/auth error:', err);
             if (!cancelled) {
               setDbStatus('error');
-              setDbErrorMessage(
-                err?.code === 'auth/admin-restricted-operation' || err?.code === 'auth/operation-not-allowed'
-                  ? 'Firebase 콘솔 > Authentication > 로그인 방법에서 [익명]을 사용 설정해주세요.'
-                  : `클라우드 DB 인증 오류 (${err?.code || '연결 실패'})`
-              );
+              const code = err?.code || '';
+              if (code === 'auth/unauthorized-domain') {
+                setDbErrorMessage(`Firebase 콘솔 > Authentication > 설정 > 승인된 도메인에 현재 주소(${window.location.hostname})를 추가해주세요.`);
+              } else if (code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed') {
+                setDbErrorMessage('Firebase 콘솔 > Authentication > 로그인 방법에서 [익명]을 사용 설정해주세요.');
+              } else {
+                setDbErrorMessage(`클라우드 DB 인증 오류 (${code || err?.message || '연결 실패'})`);
+              }
             }
           }
         };
@@ -466,7 +469,11 @@
               (err) => {
                 console.error('records onSnapshot error:', err);
                 setDbStatus('error');
-                setDbErrorMessage('공사 내역 실시간 동기화 오류');
+                setDbErrorMessage(
+                  err?.code === 'permission-denied'
+                    ? 'Firestore 보안 규칙(Rules) 권한이 거부되었습니다. 콘솔에서 규칙을 게시해주세요.'
+                    : `공사 내역 실시간 동기화 오류 (${err?.code || '연결 오류'})`
+                );
               }
             )
           );
@@ -1974,6 +1981,15 @@
 
           <main className="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 space-y-4">
             {/* 1. 대시보드 - 상품별 현황 카드 */}
+            {dbStatus === 'error' && dbErrorMessage && (
+              <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-start gap-2">
+                <Icons.AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-extrabold">클라우드 DB 연동 안내</div>
+                  <div className="mt-0.5 font-normal">{dbErrorMessage}</div>
+                </div>
+              </div>
+            )}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
