@@ -139,7 +139,7 @@
     };
     const DEFAULT_AGENCY_LIST = ['(주)이앤티', '(주)뉴젠스', '(주)온파워아이앤티'];
     const DEFAULT_COMPANY_LIST = ['(주)이앤티', '투썬네트워크'];
-    const DEFAULT_PRODUCT_LIST = ['단체형IPTV', 'SME (랜공사)', 'CCTV', 'U+zone(Wifi)'];
+    const DEFAULT_PRODUCT_LIST = ['단체형IPTV', 'SME (랜공사)', 'CCTV', 'U+zone(Wifi)', 'DX솔루션'];
     const CCTV_LOCATION_LIST = ['실내형', '실외형'];
     const SERVICE_ACTION_LIST = ['신규', '변경', '해지'];
     const REMARKS_STATUS_LIST = ['개통예정', '개통완료', '정산완료', '보류', '취소'];
@@ -299,6 +299,10 @@
       const [dayWorkerInput, setDayWorkerInput] = useState('');
 
       const [selectedIds, setSelectedIds] = useState([]);
+      const [bulkAgency, setBulkAgency] = useState('');
+      const [bulkCompany, setBulkCompany] = useState('');
+      const [bulkProduct, setBulkProduct] = useState('');
+      const [bulkWorker, setBulkWorker] = useState('');
       const [deleteConfirmId, setDeleteConfirmId] = useState(null);
       const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
       const [deletePasswordInput, setDeletePasswordInput] = useState('');
@@ -612,8 +616,8 @@
       const isCctvProduct = (workType) => String(workType || '').toUpperCase().includes('CCTV');
       const isWifiProduct = (workType) => String(workType || '').toUpperCase().includes('WIFI') || String(workType || '').includes('U+zone');
       const isSmeProduct = (workType) => String(workType || '').toUpperCase().includes('SME') || String(workType || '').includes('랜공사');
-      const hasServiceActionProduct = (workType) => isCctvProduct(workType) || isWifiProduct(workType) || isSmeProduct(workType);
-
+      const isDxProduct = (workType) => String(workType || '').toUpperCase().includes('DX') || String(workType || '').includes('솔루션');
+      const hasServiceActionProduct = (workType) => isCctvProduct(workType) || isWifiProduct(workType) || isSmeProduct(workType) || isDxProduct(workType);
       const getDisplayLines = (r) => {
         if (isIptvProduct(r?.workType)) {
           if (r?.iptvLines !== undefined && r?.iptvLines !== '') return Number(r.iptvLines) || 0;
@@ -647,7 +651,7 @@
         if (isCctvProduct(r?.workType)) {
           if (r?.cctvLocation) parts.push(r.cctvLocation);
           if (r?.serviceAction) parts.push(r.serviceAction);
-        } else if (isWifiProduct(r?.workType) || isSmeProduct(r?.workType)) {
+        } else if (isWifiProduct(r?.workType) || isSmeProduct(r?.workType) || isDxProduct(r?.workType)) {
           if (r?.serviceAction) parts.push(r.serviceAction);
         }
         return parts.join(' · ');
@@ -854,7 +858,7 @@
       }, [companyOptions, records]);
 
       const allProductOptions = useMemo(() => {
-        const set = new Set(productOptions);
+        const set = new Set([...DEFAULT_PRODUCT_LIST, ...productOptions]);
         records.forEach(r => { if (r.workType && String(r.workType).trim()) set.add(String(r.workType).trim()); });
         return Array.from(set);
       }, [productOptions, records]);
@@ -1361,6 +1365,52 @@
           await saveDocToCloud('records', r.id, { remarks: newStatus, updatedAt: Date.now() });
         }
         addAuditLog('수정', `${selectedIds.length}건 일괄변경`, `선택 항목 상태를 [${newStatus}](으)로 일괄 변경`);
+        setSelectedIds([]);
+      };
+
+      const handleBulkFieldsUpdate = async () => {
+        if (selectedIds.length === 0) return;
+        if (!bulkAgency && !bulkCompany && !bulkProduct && !bulkWorker) {
+          showToast('일괄 변경할 항목(대리점명/공사업체/상품명/공사담당자)을 먼저 선택해주세요.');
+          return;
+        }
+        const targetSet = new Set(selectedIds);
+        const targets = records.filter(r => targetSet.has(r.id));
+        const changesSummary = [];
+        if (bulkAgency) changesSummary.push(`대리점: ${bulkAgency}`);
+        if (isAdmin && bulkCompany) changesSummary.push(`공사업체: ${bulkCompany}`);
+        if (bulkProduct) changesSummary.push(`상품명: ${bulkProduct}`);
+        if (bulkWorker) changesSummary.push(`공사담당자: ${bulkWorker}`);
+
+        const now = Date.now();
+        const updatedMap = new Map();
+        targets.forEach(r => {
+          const next = { ...r, updatedAt: now };
+          if (bulkAgency) next.agencyName = bulkAgency;
+          if (isAdmin && bulkCompany) next.company = bulkCompany;
+          if (bulkProduct) {
+            next.workType = bulkProduct;
+            if (isIptvProduct(bulkProduct)) {
+              next.unitPrice = BASE_UNIT_PRICE;
+              next.customAmount = '';
+            }
+          }
+          if (bulkWorker) {
+            next.workers = bulkWorker === '__CLEAR__' ? [] : [bulkWorker];
+          }
+          updatedMap.set(r.id, next);
+        });
+
+        setRecords(prev => prev.map(r => updatedMap.has(r.id) ? updatedMap.get(r.id) : r));
+        for (const [, updatedRec] of updatedMap.entries()) {
+          await saveDocToCloud('records', updatedRec.id, updatedRec);
+        }
+        addAuditLog('수정', `${selectedIds.length}건 일괄수정`, `선택 항목 일괄 수정 (${changesSummary.join(', ')})`);
+        showToast(`선택한 ${selectedIds.length}건의 항목이 일괄 수정되었습니다.`);
+        setBulkAgency('');
+        setBulkCompany('');
+        setBulkProduct('');
+        setBulkWorker('');
         setSelectedIds([]);
       };
 
@@ -2093,7 +2143,7 @@
                 </h2>
                 <span className="text-[11px] text-slate-500">상품 카드 클릭 시 하단 상태·리스트 연동</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                 {productSummary.map(item => {
                   const active = productFilter === item.key;
                   return (
@@ -2341,29 +2391,81 @@
               </div>
 
               {selectedIds.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-extrabold text-[#07245E]">{selectedIds.length}건 선택됨</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {REMARKS_STATUS_LIST.map(st => (
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#07245E]">{selectedIds.length}건 선택됨</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {REMARKS_STATUS_LIST.map(st => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => handleBulkStatusChange(st)}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-[#07245E] hover:text-white font-bold"
+                        >
+                          {st} 처리
+                        </button>
+                      ))}
                       <button
-                        key={st}
                         type="button"
-                        onClick={() => handleBulkStatusChange(st)}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-[#07245E] hover:text-white font-bold"
+                        onClick={() => {
+                          setDeletePasswordInput('');
+                          setDeletePasswordError('');
+                          setBulkDeleteConfirmOpen(true);
+                        }}
+                        className="px-3 py-1 rounded-lg bg-red-600 text-white font-bold"
                       >
-                        {st} 처리
+                        선택 일괄삭제
                       </button>
-                    ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-blue-200/80 flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-slate-700">선택 항목 일괄수정:</span>
+                    <select
+                      value={bulkAgency}
+                      onChange={e => setBulkAgency(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700"
+                    >
+                      <option value="">대리점명 (변경안함)</option>
+                      {allAgencyOptions.map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+
+                    {isAdmin && (
+                      <select
+                        value={bulkCompany}
+                        onChange={e => setBulkCompany(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700"
+                      >
+                        <option value="">공사업체 (변경안함)</option>
+                        {allCompanyOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    )}
+
+                    <select
+                      value={bulkProduct}
+                      onChange={e => setBulkProduct(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700"
+                    >
+                      <option value="">상품명 (변경안함)</option>
+                      {allProductOptions.map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
+
+                    <select
+                      value={bulkWorker}
+                      onChange={e => setBulkWorker(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700"
+                    >
+                      <option value="">공사담당자 (변경안함)</option>
+                      <option value="__CLEAR__">미지정(초기화)</option>
+                      {workerList.map(w => <option key={w} value={w}>{w}</option>)}
+                    </select>
+
                     <button
                       type="button"
-                      onClick={() => {
-                        setDeletePasswordInput('');
-                        setDeletePasswordError('');
-                        setBulkDeleteConfirmOpen(true);
-                      }}
-                      className="px-3 py-1 rounded-lg bg-red-600 text-white font-bold"
+                      onClick={handleBulkFieldsUpdate}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold shadow-sm"
                     >
-                      선택 일괄삭제
+                      일괄수정 적용
                     </button>
                   </div>
                 </div>
