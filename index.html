@@ -16,15 +16,36 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <!-- MQTT.js for Mobile/PC Real-time Sync -->
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <!-- Firebase 11.6.1 Modular SDK (정식 클라우드 DB 연동) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__ENT_FB_SDK__ = {
+      initializeApp,
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged,
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection
+    };
+    window.__ENT_FB_READY__ = true;
+    window.dispatchEvent(new Event('ent-firebase-ready'));
+  </script>
   <style>
     body {
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
       -webkit-tap-highlight-color: transparent;
       padding-bottom: env(safe-area-inset-bottom);
     }
-    /* iOS Safari 입력창 터치 시 화면 자동 확대(Zoom-in) 방지 */
     @media screen and (max-width: 768px) {
       input, select, textarea {
         font-size: 16px !important;
@@ -48,14 +69,10 @@
           xmlns="http://www.w3.org/2000/svg"
           aria-label="E&T Electric & Telecom"
         >
-          {/* 네이비 리프 도형 + 화이트 E */}
           <path d="M 48 8 L 106 8 L 106 66 C 106 90 88 102 62 102 L 10 102 L 10 46 C 10 22 26 8 48 8 Z" fill="#07245E" />
           <text x="58" y="83" textAnchor="middle" fill="#FFFFFF" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="900" fontSize="72">E</text>
-          {/* 골드 앰퍼샌드 & */}
           <text x="148" y="82" textAnchor="middle" fill="#F4BE17" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="600" fontSize="74">&amp;</text>
-          {/* 블랙 볼드 T */}
           <text x="214" y="82" textAnchor="middle" fill="#0F172A" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="76">T</text>
-          {/* 하단 Electric & Telecom 슬로건 */}
           <text x="108" y="99" fontFamily="Arial, Helvetica, sans-serif" fontSize="15" fontWeight="700" letterSpacing="0.3">
             <tspan fill="#F4BE17">E</tspan>
             <tspan fill="#1E293B">lectric &amp; </tspan>
@@ -144,26 +161,15 @@
       {
         id: 'notice_1',
         title: '[공지] (주)이앤티 구내공사 통합 전산 시스템 안내',
-        content: '상품별 대시보드 및 캘린더 일정 복사 기능이 적용되었습니다. 현장 시공 사진 및 정산 서류를 첨부해 주시기 바랍니다.',
+        content: 'Firebase 정식 클라우드 DB 연동이 적용되어 PC와 모바일에서 동일한 데이터가 실시간 동기화됩니다.',
         author: '대표님(총괄관리자)',
         createdAt: '2024-09-01',
         isImportant: true
       }
     ];
 
-    // 저장소 및 MQTT 동기화 키
-    const STORAGE_KEY_RECORDS = 'ent_iptv_records_v7';
-    const STORAGE_KEY_MEMBERS = 'ent_iptv_members_v7';
-    const STORAGE_KEY_NOTICES = 'ent_iptv_notices_v7';
-    const STORAGE_KEY_AUDIT_LOGS = 'ent_iptv_audit_logs_v7';
-    const STORAGE_KEY_AGENCIES = 'ent_iptv_agencies_v7';
-    const STORAGE_KEY_COMPANIES = 'ent_iptv_companies_v7';
-    const STORAGE_KEY_PRODUCTS = 'ent_iptv_products_v7';
-    const STORAGE_KEY_EDIT_LOCKS = 'ent_iptv_edit_locks_v7';
-    const SESSION_KEY_AUTH_USER = 'ent_iptv_session_user_v7';
-    const MQTT_TOPIC_SYNC = 'ent_iptv_cloud_sync_v7/state';
-    const MQTT_TOPIC_LOCKS = 'ent_iptv_cloud_sync_v7/locks';
-    const LOCK_TIMEOUT_MS = 120000; // 2분간 응답 없을 시 자동 잠금 해제
+    const LOCK_TIMEOUT_MS = 120000;
+    const MAX_ATTACHMENT_DOC_BYTES = 700 * 1024;
 
     const DEFAULT_FORM = {
       seq: '',
@@ -194,99 +200,26 @@
       attachments: []
     };
 
-    // 초기 샘플 데이터 제외 필터
     const isNotInitialSample = (r) =>
       !(r && r.id === 'rec_1' && r.customer === '강서K병원' && r.subNumber === '500-2404-1001');
 
-    // 이전 버전(v1~v6 등) 브라우저 저장소 데이터 자동 탐색 및 복구 헬퍼
-    const loadArrayWithLegacyRecovery = (primaryKey, legacyPrefix, fallback, filterFn = null) => {
-      try {
-        const primaryRaw = localStorage.getItem(primaryKey);
-        if (primaryRaw) {
-          const parsed = JSON.parse(primaryRaw);
-          if (Array.isArray(parsed)) {
-            const filtered = filterFn ? parsed.filter(filterFn) : parsed;
-            if (filtered.length > 0) return filtered;
-          }
-        }
-        // 현재 키가 비어 있으면 같은 브라우저의 이전 버전 키에서 가장 데이터가 많은 항목 자동 복구
-        let bestList = null;
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (!key || key === primaryKey || !key.startsWith(legacyPrefix)) continue;
-          try {
-            const parsed = JSON.parse(localStorage.getItem(key));
-            if (Array.isArray(parsed)) {
-              const filtered = filterFn ? parsed.filter(filterFn) : parsed;
-              if (filtered.length > 0 && (!bestList || filtered.length > bestList.length)) {
-                bestList = filtered;
-              }
-            }
-          } catch (err) {}
-        }
-        if (bestList && bestList.length > 0) return bestList;
-      } catch (e) {}
-      return fallback;
-    };
-
     function App() {
-      // 메인 상태 (이전 버전 저장 데이터 자동 복구 + 초기 샘플 데이터 자동 제외)
-      const [records, setRecords] = useState(() =>
-        loadArrayWithLegacyRecovery(STORAGE_KEY_RECORDS, 'ent_iptv_records', INITIAL_DATA, isNotInitialSample)
-      );
+      // Firebase 인스턴스 및 인증 상태
+      const [fbSdkLoaded, setFbSdkLoaded] = useState(Boolean(window.__ENT_FB_READY__));
+      const [fbUser, setFbUser] = useState(null);
+      const [dbStatus, setDbStatus] = useState('connecting'); // 'connecting' | 'connected' | 'error'
+      const [dbErrorMessage, setDbErrorMessage] = useState('');
+      const fbRef = useRef({ app: null, auth: null, db: null, appId: 'default-app-id' });
 
-      const [members, setMembers] = useState(() =>
-        loadArrayWithLegacyRecovery(STORAGE_KEY_MEMBERS, 'ent_iptv_members', INITIAL_MEMBERS)
-      );
-
-      const [notices, setNotices] = useState(() =>
-        loadArrayWithLegacyRecovery(STORAGE_KEY_NOTICES, 'ent_iptv_notices', INITIAL_NOTICES)
-      );
-
-      const [auditLogs, setAuditLogs] = useState(() =>
-        loadArrayWithLegacyRecovery(STORAGE_KEY_AUDIT_LOGS, 'ent_iptv_audit_logs', [])
-      );
-
-      const [agencyOptions, setAgencyOptions] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_AGENCIES);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-          }
-        } catch (e) {}
-        return DEFAULT_AGENCY_LIST;
-      });
-
-      const [companyOptions, setCompanyOptions] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_COMPANIES);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-          }
-        } catch (e) {}
-        return DEFAULT_COMPANY_LIST;
-      });
-
-      const [productOptions, setProductOptions] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_PRODUCTS);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-          }
-        } catch (e) {}
-        return DEFAULT_PRODUCT_LIST;
-      });
-
-      const [currentMember, setCurrentMember] = useState(() => {
-        try {
-          const savedSession = sessionStorage.getItem(SESSION_KEY_AUTH_USER);
-          if (savedSession) return JSON.parse(savedSession);
-        } catch (e) {}
-        return null;
-      });
+      // 메인 데이터 상태
+      const [records, setRecords] = useState(INITIAL_DATA);
+      const [members, setMembers] = useState(INITIAL_MEMBERS);
+      const [notices, setNotices] = useState(INITIAL_NOTICES);
+      const [auditLogs, setAuditLogs] = useState([]);
+      const [agencyOptions, setAgencyOptions] = useState(DEFAULT_AGENCY_LIST);
+      const [companyOptions, setCompanyOptions] = useState(DEFAULT_COMPANY_LIST);
+      const [productOptions, setProductOptions] = useState(DEFAULT_PRODUCT_LIST);
+      const [currentMember, setCurrentMember] = useState(null);
 
       // 로그인 / 회원가입 UI 상태
       const [authTab, setAuthTab] = useState('LOGIN');
@@ -370,68 +303,258 @@
       const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
       const [copyToast, setCopyToast] = useState('');
       const copyToastTimerRef = useRef(null);
-      const mqttClientRef = useRef(null);
 
-      // 동시 수정 방지(실시간 편집 잠금) 상태
+      // 동시 수정 방지(Firestore 실시간 편집 잠금) 상태
       const sessionClientIdRef = useRef('client_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
-      const [editLocks, setEditLocks] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_EDIT_LOCKS);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            const now = Date.now();
-            const valid = {};
-            Object.keys(parsed || {}).forEach(k => {
-              if (parsed[k] && now - (parsed[k].updatedAt || 0) < LOCK_TIMEOUT_MS) {
-                valid[k] = parsed[k];
-              }
-            });
-            return valid;
-          }
-        } catch (e) {}
-        return {};
-      });
+      const [editLocks, setEditLocks] = useState({});
       const [editLockAlert, setEditLockAlert] = useState(null);
       const editingStateRef = useRef({ isModalOpen: false, editingId: null, customer: '', editorName: '', editorUsername: '' });
 
-      // LocalStorage 동기화
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records)); } catch (e) {} }, [records]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_MEMBERS, JSON.stringify(members)); } catch (e) {} }, [members]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_NOTICES, JSON.stringify(notices)); } catch (e) {} }, [notices]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_AUDIT_LOGS, JSON.stringify(auditLogs)); } catch (e) {} }, [auditLogs]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_AGENCIES, JSON.stringify(agencyOptions)); } catch (e) {} }, [agencyOptions]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_COMPANIES, JSON.stringify(companyOptions)); } catch (e) {} }, [companyOptions]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(productOptions)); } catch (e) {} }, [productOptions]);
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY_EDIT_LOCKS, JSON.stringify(editLocks)); } catch (e) {} }, [editLocks]);
-      useEffect(() => {
-        try {
-          if (currentMember) sessionStorage.setItem(SESSION_KEY_AUTH_USER, JSON.stringify(currentMember));
-          else sessionStorage.removeItem(SESSION_KEY_AUTH_USER);
-        } catch (e) {}
-      }, [currentMember]);
+      // 토스트 알림 공통 헬퍼
+      const showToast = (msg, duration = 2600) => {
+        setCopyToast(msg);
+        if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+        copyToastTimerRef.current = setTimeout(() => setCopyToast(''), duration);
+      };
 
-      // 같은 브라우저 내 다른 탭과 실시간 편집 잠금 동기화
+      // Firebase 모듈 로드 감지
       useEffect(() => {
-        const handleStorageSync = (e) => {
-          if (e.key === STORAGE_KEY_EDIT_LOCKS && e.newValue) {
-            try {
-              const parsed = JSON.parse(e.newValue);
-              const now = Date.now();
-              const valid = {};
-              Object.keys(parsed || {}).forEach(k => {
-                if (parsed[k] && now - (parsed[k].updatedAt || 0) < LOCK_TIMEOUT_MS) {
-                  valid[k] = parsed[k];
-                }
-              });
-              setEditLocks(valid);
-            } catch (err) {}
-          }
-        };
-        window.addEventListener('storage', handleStorageSync);
-        return () => window.removeEventListener('storage', handleStorageSync);
+        if (window.__ENT_FB_READY__) {
+          setFbSdkLoaded(true);
+          return;
+        }
+        const onReady = () => setFbSdkLoaded(true);
+        window.addEventListener('ent-firebase-ready', onReady);
+        return () => window.removeEventListener('ent-firebase-ready', onReady);
       }, []);
 
-      // 만료된 편집 잠금 주기적 자동 정리
+      // 1단계: Firebase 앱 초기화 및 선행 인증
+      useEffect(() => {
+        if (!fbSdkLoaded || !window.__ENT_FB_SDK__) return;
+        let unsubscribeAuth = null;
+        let cancelled = false;
+
+        const initFirebase = async () => {
+          try {
+            const sdk = window.__ENT_FB_SDK__;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+              setDbStatus('error');
+              setDbErrorMessage('Firebase 환경 설정(__firebase_config)이 없어 로컬 모드로 동작합니다.');
+              return;
+            }
+            const firebaseConfig = typeof __firebase_config === 'string'
+              ? JSON.parse(__firebase_config)
+              : __firebase_config;
+
+            const app = sdk.initializeApp(firebaseConfig);
+            const auth = sdk.getAuth(app);
+            const db = sdk.getFirestore(app);
+            fbRef.current = { app, auth, db, appId };
+
+            unsubscribeAuth = sdk.onAuthStateChanged(auth, (user) => {
+              if (!cancelled && user) {
+                setFbUser(user);
+                setDbStatus('connected');
+                setDbErrorMessage('');
+              }
+            });
+
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await sdk.signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await sdk.signInAnonymously(auth);
+            }
+          } catch (err) {
+            console.error('Firebase init/auth error:', err);
+            if (!cancelled) {
+              setDbStatus('error');
+              setDbErrorMessage('클라우드 DB 인증 연결에 실패했습니다.');
+            }
+          }
+        };
+
+        initFirebase();
+        return () => {
+          cancelled = true;
+          if (unsubscribeAuth) unsubscribeAuth();
+        };
+      }, [fbSdkLoaded]);
+
+      // Firestore 경로 헬퍼
+      const getPublicCol = (colName) => {
+        const sdk = window.__ENT_FB_SDK__;
+        const { db, appId } = fbRef.current;
+        if (!sdk || !db) return null;
+        return sdk.collection(db, 'artifacts', appId, 'public', 'data', colName);
+      };
+
+      const getPublicDoc = (colName, docId) => {
+        const sdk = window.__ENT_FB_SDK__;
+        const { db, appId } = fbRef.current;
+        if (!sdk || !db) return null;
+        return sdk.doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId));
+      };
+
+      // Firestore 안전 쓰기/삭제 래퍼
+      const saveDocToCloud = async (colName, docId, dataObj) => {
+        if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return false;
+        try {
+          const ref = getPublicDoc(colName, docId);
+          await window.__ENT_FB_SDK__.setDoc(ref, dataObj, { merge: true });
+          return true;
+        } catch (err) {
+          console.error(`Firestore save error (${colName}/${docId}):`, err);
+          showToast('DB 저장 중 오류가 발생했습니다. 용량 또는 네트워크를 확인해주세요.', 3200);
+          return false;
+        }
+      };
+
+      const deleteDocFromCloud = async (colName, docId) => {
+        if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return false;
+        try {
+          const ref = getPublicDoc(colName, docId);
+          await window.__ENT_FB_SDK__.deleteDoc(ref);
+          return true;
+        } catch (err) {
+          console.error(`Firestore delete error (${colName}/${docId}):`, err);
+          showToast('DB 삭제 중 오류가 발생했습니다.', 3000);
+          return false;
+        }
+      };
+
+      // 2단계: 인증 완료 후 모든 컬렉션 실시간 구독
+      useEffect(() => {
+        if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return;
+        const sdk = window.__ENT_FB_SDK__;
+        const unsubscribers = [];
+
+        const recordsCol = getPublicCol('records');
+        if (recordsCol) {
+          unsubscribers.push(
+            sdk.onSnapshot(
+              recordsCol,
+              (snap) => {
+                const list = [];
+                snap.forEach((d) => {
+                  const item = { id: d.id, ...d.data() };
+                  if (isNotInitialSample(item)) list.push(item);
+                });
+                list.sort((a, b) => (Number(a.seq) || 999999) - (Number(b.seq) || 999999));
+                setRecords(list);
+                setDbStatus('connected');
+              },
+              (err) => {
+                console.error('records onSnapshot error:', err);
+                setDbStatus('error');
+                setDbErrorMessage('공사 내역 실시간 동기화 오류');
+              }
+            )
+          );
+        }
+
+        const membersCol = getPublicCol('members');
+        if (membersCol) {
+          unsubscribers.push(
+            sdk.onSnapshot(
+              membersCol,
+              (snap) => {
+                const map = new Map();
+                INITIAL_MEMBERS.forEach((m) => map.set(m.username, m));
+                snap.forEach((d) => {
+                  const item = { id: d.id, ...d.data() };
+                  if (item.username) map.set(item.username, item);
+                });
+                setMembers(Array.from(map.values()));
+              },
+              (err) => console.error('members onSnapshot error:', err)
+            )
+          );
+        }
+
+        const noticesCol = getPublicCol('notices');
+        if (noticesCol) {
+          unsubscribers.push(
+            sdk.onSnapshot(
+              noticesCol,
+              (snap) => {
+                const list = [];
+                snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+                if (list.length === 0) {
+                  setNotices(INITIAL_NOTICES);
+                } else {
+                  list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+                  setNotices(list);
+                }
+              },
+              (err) => console.error('notices onSnapshot error:', err)
+            )
+          );
+        }
+
+        const logsCol = getPublicCol('auditLogs');
+        if (logsCol) {
+          unsubscribers.push(
+            sdk.onSnapshot(
+              logsCol,
+              (snap) => {
+                const list = [];
+                snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+                list.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+                setAuditLogs(list.slice(0, 300));
+              },
+              (err) => console.error('auditLogs onSnapshot error:', err)
+            )
+          );
+        }
+
+        const optionsDoc = getPublicDoc('settings', 'options');
+        if (optionsDoc) {
+          unsubscribers.push(
+            sdk.onSnapshot(
+              optionsDoc,
+              (snap) => {
+                if (snap.exists()) {
+                  const data = snap.data() || {};
+                  if (Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0) setAgencyOptions(data.agencyOptions);
+                  if (Array.isArray(data.companyOptions) && data.companyOptions.length > 0) setCompanyOptions(data.companyOptions);
+                  if (Array.isArray(data.productOptions) && data.productOptions.length > 0) setProductOptions(data.productOptions);
+                }
+              },
+              (err) => console.error('settings/options onSnapshot error:', err)
+            )
+          );
+        }
+
+        const locksCol = getPublicCol('editLocks');
+        if (locksCol) {
+          unsubscribers.push(
+            sdk.onSnapshot(
+              locksCol,
+              (snap) => {
+                const now = Date.now();
+                const valid = {};
+                snap.forEach((d) => {
+                  const lock = { recordId: d.id, ...d.data() };
+                  if (now - (lock.updatedAt || 0) < LOCK_TIMEOUT_MS) {
+                    valid[d.id] = lock;
+                  }
+                });
+                setEditLocks(valid);
+              },
+              (err) => console.error('editLocks onSnapshot error:', err)
+            )
+          );
+        }
+
+        return () => {
+          unsubscribers.forEach((unsub) => {
+            try { unsub(); } catch (e) {}
+          });
+        };
+      }, [fbUser]);
+
+      // 만료된 편집 잠금 주기적 정리
       useEffect(() => {
         const timer = setInterval(() => {
           const now = Date.now();
@@ -451,124 +574,7 @@
         return () => clearInterval(timer);
       }, []);
 
-      // 편집 잠금 MQTT 이벤트 전파 헬퍼
-      const publishLockEvent = (payloadObj) => {
-        if (mqttClientRef.current && mqttClientRef.current.connected) {
-          try {
-            mqttClientRef.current.publish(MQTT_TOPIC_LOCKS, JSON.stringify(payloadObj), { qos: 1, retain: false });
-          } catch (e) {}
-        }
-      };
-
-      // 실시간 클라우드 동기화 (MQTT over WSS)
-      const broadcastCloudState = (
-        nextRecords,
-        nextMembers,
-        nextNotices,
-        nextLogs,
-        nextAgencies = agencyOptions,
-        nextCompanies = companyOptions,
-        nextProducts = productOptions,
-        allowEmptyRecords = false
-      ) => {
-        if (mqttClientRef.current && mqttClientRef.current.connected) {
-          try {
-            const payload = JSON.stringify({
-              records: nextRecords,
-              allowEmptyRecords,
-              members: nextMembers,
-              notices: nextNotices,
-              auditLogs: nextLogs,
-              agencyOptions: nextAgencies,
-              companyOptions: nextCompanies,
-              productOptions: nextProducts,
-              ts: Date.now()
-            });
-            mqttClientRef.current.publish(MQTT_TOPIC_SYNC, payload, { qos: 1, retain: true });
-          } catch (e) {}
-        }
-      };
-
-      useEffect(() => {
-        if (typeof window.mqtt === 'undefined') return;
-        try {
-          const client = window.mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
-            clientId: 'ent_iptv_' + Math.random().toString(16).slice(2, 10),
-            clean: true,
-            reconnectPeriod: 3000
-          });
-          mqttClientRef.current = client;
-          client.on('connect', () => {
-            client.subscribe(MQTT_TOPIC_SYNC, { qos: 1 });
-            client.subscribe(MQTT_TOPIC_LOCKS, { qos: 1 });
-            // 접속 시 현재 다른 직원이 수정 중인 잠금 상태 요청
-            client.publish(MQTT_TOPIC_LOCKS, JSON.stringify({ action: 'REQUEST_LOCKS', requesterId: sessionClientIdRef.current }), { qos: 1, retain: false });
-          });
-          client.on('message', (topic, message) => {
-            if (topic === MQTT_TOPIC_LOCKS) {
-              try {
-                const evt = JSON.parse(message.toString());
-                if (evt.action === 'LOCK' && evt.lock && evt.lock.recordId) {
-                  setEditLocks(prev => ({ ...prev, [evt.lock.recordId]: evt.lock }));
-                } else if (evt.action === 'UNLOCK' && evt.recordId) {
-                  setEditLocks(prev => {
-                    const existing = prev[evt.recordId];
-                    if (!existing) return prev;
-                    if (evt.force || existing.clientId === evt.clientId) {
-                      const next = { ...prev };
-                      delete next[evt.recordId];
-                      return next;
-                    }
-                    return prev;
-                  });
-                } else if (evt.action === 'REQUEST_LOCKS' && evt.requesterId !== sessionClientIdRef.current) {
-                  const st = editingStateRef.current;
-                  if (st.isModalOpen && st.editingId) {
-                    const myLock = {
-                      recordId: st.editingId,
-                      customer: st.customer,
-                      editorName: st.editorName,
-                      editorUsername: st.editorUsername,
-                      clientId: sessionClientIdRef.current,
-                      lockedAt: Date.now(),
-                      updatedAt: Date.now()
-                    };
-                    client.publish(MQTT_TOPIC_LOCKS, JSON.stringify({ action: 'LOCK', lock: myLock }), { qos: 1, retain: false });
-                  }
-                }
-              } catch (e) {}
-              return;
-            }
-            if (topic !== MQTT_TOPIC_SYNC) return;
-            try {
-              const data = JSON.parse(message.toString());
-              if (Array.isArray(data.members)) {
-                setMembers(prev => {
-                  const map = new Map();
-                  prev.forEach(m => map.set(m.username, m));
-                  data.members.forEach(m => map.set(m.username, m));
-                  return Array.from(map.values());
-                });
-              }
-              if (Array.isArray(data.records)) {
-                const cleaned = data.records.filter(isNotInitialSample);
-                // 빈 배열이 기존 로컬 등록 데이터를 실수로 덮어쓰지 않도록 보호
-                if (cleaned.length > 0 || data.allowEmptyRecords) {
-                  setRecords(cleaned);
-                }
-              }
-              if (Array.isArray(data.notices) && data.notices.length > 0) setNotices(data.notices);
-              if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) setAuditLogs(data.auditLogs);
-              if (Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0) setAgencyOptions(data.agencyOptions);
-              if (Array.isArray(data.companyOptions) && data.companyOptions.length > 0) setCompanyOptions(data.companyOptions);
-              if (Array.isArray(data.productOptions) && data.productOptions.length > 0) setProductOptions(data.productOptions);
-            } catch (e) {}
-          });
-          return () => client.end(true);
-        } catch (e) {}
-      }, []);
-
-      // 날짜 / 월 / 상품 계산 헬퍼 함수 (useMemo보다 상단에 선언)
+      // 날짜 / 월 / 상품 계산 헬퍼 함수
       const getRecordMonthKey = (scheduledDate) => {
         const match = String(scheduledDate || '').trim().match(/^(\d{4})-(\d{2})/);
         return match ? `${match[1]}-${match[2]}` : 'UNDECIDED';
@@ -580,15 +586,10 @@
         return `${y}년 ${Number(m)}월`;
       };
 
-      const isIptvProduct = (workType) => {
-        const wt = String(workType || '단체형IPTV').trim();
-        return wt === '단체형IPTV';
-      };
-
+      const isIptvProduct = (workType) => String(workType || '단체형IPTV').trim() === '단체형IPTV';
       const isCctvProduct = (workType) => String(workType || '').toUpperCase().includes('CCTV');
       const isWifiProduct = (workType) => String(workType || '').toUpperCase().includes('WIFI') || String(workType || '').includes('U+zone');
 
-      // 표시/계산용 대표 회선수 (단체형IPTV는 IPTV 단독 회선수, 그 외 상품은 입력 회선수)
       const getDisplayLines = (r) => {
         if (isIptvProduct(r?.workType)) {
           if (r?.iptvLines !== undefined && r?.iptvLines !== '') return Number(r.iptvLines) || 0;
@@ -597,7 +598,6 @@
         return Number(r?.lines) || 0;
       };
 
-      // 난개통 회선수 반환 (기존 체크박스 데이터 하위 호환 포함)
       const getDifficultLines = (r) => {
         if (r?.difficultLines !== undefined && r?.difficultLines !== '' && r?.difficultLines !== null) {
           return Math.max(0, Number(r.difficultLines) || 0);
@@ -606,9 +606,7 @@
       };
 
       const getEffectiveUnitPrice = (r) => {
-        if (isIptvProduct(r?.workType)) {
-          return BASE_UNIT_PRICE;
-        }
+        if (isIptvProduct(r?.workType)) return BASE_UNIT_PRICE;
         return Number(r?.unitPrice) || 0;
       };
 
@@ -651,33 +649,17 @@
         const parts = String(s).split('-');
         return parts.length >= 3 ? `${parts[0]}-****-${parts[parts.length - 1]}` : '****';
       };
+
       const maskPhone = (p) => {
         if (!p) return '-';
         const parts = String(p).split('-');
         return parts.length === 3 ? `${parts[0]}-****-${parts[2]}` : '****';
       };
+
       const maskAddress = (a) => {
         if (!a) return '-';
         const parts = String(a).trim().split(' ');
         return parts.length > 2 ? `${parts[0]} ${parts[1]} ****` : `${parts[0]} ****`;
-      };
-
-      // 작업 로그 기록 함수
-      const addAuditLog = (actionType, targetCustomer, detailMessage, actorOverride = null) => {
-        const actor = actorOverride || activeMember || currentMember;
-        const newLog = {
-          id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          timestamp: new Date().toLocaleString('ko-KR', { hour12: false }),
-          actorName: actor?.name || '미확인',
-          actorId: actor?.username || '-',
-          actorRole: actor?.role === 'admin' ? '최고관리자' : '일반직원',
-          actionType,
-          targetCustomer: targetCustomer || '-',
-          detail: detailMessage
-        };
-        const updatedLogs = [newLog, ...auditLogs].slice(0, 300);
-        setAuditLogs(updatedLogs);
-        return updatedLogs;
       };
 
       // 현재 로그인 회원 최신 정보 동기화
@@ -687,6 +669,26 @@
       }, [members, currentMember]);
 
       const isAdmin = activeMember?.role === 'admin';
+
+      // 작업 로그 기록 함수 (Firestore 실시간 저장)
+      const addAuditLog = (actionType, targetCustomer, detailMessage, actorOverride = null) => {
+        const actor = actorOverride || activeMember || currentMember;
+        const nowMs = Date.now();
+        const newLog = {
+          id: 'log_' + nowMs + '_' + Math.random().toString(36).slice(2, 6),
+          createdAtMs: nowMs,
+          timestamp: new Date().toLocaleString('ko-KR', { hour12: false }),
+          actorName: actor?.name || '미확인',
+          actorId: actor?.username || '-',
+          actorRole: actor?.role === 'admin' ? '최고관리자' : '일반직원',
+          actionType,
+          targetCustomer: targetCustomer || '-',
+          detail: detailMessage
+        };
+        setAuditLogs(prev => [newLog, ...prev].slice(0, 300));
+        saveDocToCloud('auditLogs', newLog.id, newLog);
+        return newLog;
+      };
 
       const getMemberCompany = (member) => {
         if (!member) return '';
@@ -698,7 +700,7 @@
 
       const currentMemberCompany = getMemberCompany(activeMember);
 
-      // 현재 다른 직원이 수정 중인지 확인하는 헬퍼
+      // 동시 수정 잠금 헬퍼
       const getOtherActiveLock = (recordId) => {
         if (!recordId) return null;
         const lock = editLocks[recordId];
@@ -708,7 +710,6 @@
         return lock;
       };
 
-      // 편집 잠금 획득
       const acquireEditLock = (record) => {
         if (!record || !record.id) return;
         const now = Date.now();
@@ -722,10 +723,9 @@
           updatedAt: now
         };
         setEditLocks(prev => ({ ...prev, [record.id]: lockObj }));
-        publishLockEvent({ action: 'LOCK', lock: lockObj });
+        saveDocToCloud('editLocks', record.id, lockObj);
       };
 
-      // 편집 잠금 해제
       const releaseEditLock = (recordId, force = false) => {
         if (!recordId) return;
         setEditLocks(prev => {
@@ -736,17 +736,15 @@
           delete next[recordId];
           return next;
         });
-        publishLockEvent({ action: 'UNLOCK', recordId, clientId: sessionClientIdRef.current, force });
+        deleteDocFromCloud('editLocks', recordId);
       };
 
-      // 수정 모달 닫기 + 잠금 자동 해제
       const handleCloseEditModal = () => {
         if (editingId) releaseEditLock(editingId);
         setIsModalOpen(false);
         setEditingId(null);
       };
 
-      // 현재 수정 중인 상태 최신 ref 유지 및 하트비트(15초) / 창 닫기 시 잠금 해제
       useEffect(() => {
         editingStateRef.current = {
           isModalOpen,
@@ -771,7 +769,7 @@
             updatedAt: now
           };
           setEditLocks(prev => ({ ...prev, [editingId]: lockObj }));
-          publishLockEvent({ action: 'LOCK', lock: lockObj });
+          saveDocToCloud('editLocks', editingId, lockObj);
         }, 15000);
 
         const handleBeforeUnload = () => {
@@ -789,7 +787,7 @@
         return String(rawName).trim().split(' ')[0];
       };
 
-      // 공사업체별 직원 목록 반환 ((주)이앤티는 전직원, 그 외 공사업체는 해당 업체 소속 직원만 표시)
+      // 공사업체별 직원 목록 ((주)이앤티 전직원, 투썬네트워크 하형준·이근 + 해당 업체 등록 직원)
       const getStaffListForCompany = (companyName) => {
         const comp = String(companyName || '').trim();
         if (!comp || comp === 'ALL' || comp === '(주)이앤티') {
@@ -812,7 +810,7 @@
         return Array.from(set);
       };
 
-      // 권한별 조회 범위: 관리자 이상은 전체 조회, 일반회원은 소속 공사업체 내역만 조회
+      // 권한별 조회 범위
       const accessibleRecords = useMemo(() => {
         if (!activeMember) return [];
         if (isAdmin) return records;
@@ -844,7 +842,6 @@
         return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
       }, [accessibleRecords]);
 
-      // 현재 조회 중인 공사업체 기준 공사담당자 필터 목록
       const activeCompanyForStaff = isAdmin ? companyFilter : currentMemberCompany;
 
       const workerList = useMemo(() => {
@@ -862,7 +859,6 @@
         return Array.from(set);
       }, [accessibleRecords, activeCompanyForStaff, members]);
 
-      // 등록/수정 모달에서 선택된 공사업체 기준 직원 목록
       const modalStaffOptions = useMemo(() => {
         const targetCompany = isAdmin ? formData.company : currentMemberCompany;
         return getStaffListForCompany(targetCompany);
@@ -1022,13 +1018,13 @@
           return;
         }
         if (matched.status === 'rejected') {
-          setAuthNotice({ type: 'error', message: '가입 승인이 반려된 계정입니다. 관리자에게 문의하세요.' });
+          setAuthNotice({ type: 'error', message: '회원가입이 반려된 계정입니다. 관리자에게 문의해주세요.' });
           return;
         }
         setCurrentMember(matched);
       };
 
-      const handleSignupSubmit = (e) => {
+      const handleSignupSubmit = async (e) => {
         e.preventDefault();
         const { username, password, name, company, department, phone } = signupForm;
         if (!username.trim() || !password.trim() || !name.trim()) {
@@ -1051,10 +1047,9 @@
           status: 'pending',
           requestedAt: new Date().toISOString().slice(0, 10)
         };
-        const nextMembers = [...members, newMem];
-        setMembers(nextMembers);
-        const nextLogs = addAuditLog('회원관리', newMem.name, `신규 회원가입 승인 요청 (아이디: ${newMem.username}, 공사업체: ${newMem.company}, 연락처: ${newMem.phone})`, newMem);
-        broadcastCloudState(records, nextMembers, notices, nextLogs);
+        setMembers(prev => [...prev, newMem]);
+        await saveDocToCloud('members', newMem.id, newMem);
+        addAuditLog('회원관리', newMem.name, `신규 회원가입 승인 요청 (아이디: ${newMem.username}, 공사업체: ${newMem.company}, 연락처: ${newMem.phone})`, newMem);
         setSignupForm({ username: '', password: '', name: '', company: companyOptions[0] || '(주)이앤티', department: '구내공사 시공팀', phone: '' });
         setLoginForm({ username: newMem.username, password: '' });
         setAuthTab('LOGIN');
@@ -1062,6 +1057,15 @@
       };
 
       // 옵션 직접 추가 핸들러
+      const saveOptionsToCloud = (nextAgencies, nextCompanies, nextProducts) => {
+        saveDocToCloud('settings', 'options', {
+          agencyOptions: nextAgencies,
+          companyOptions: nextCompanies,
+          productOptions: nextProducts,
+          updatedAt: Date.now()
+        });
+      };
+
       const handleAddAgencyOption = () => {
         const val = newAgencyInput.trim();
         if (!val) return;
@@ -1070,7 +1074,7 @@
         setFormData(prev => ({ ...prev, agencyName: val }));
         setNewAgencyInput('');
         setShowAddAgency(false);
-        broadcastCloudState(records, members, notices, auditLogs, next, companyOptions, productOptions);
+        saveOptionsToCloud(next, companyOptions, productOptions);
       };
 
       const handleAddCompanyOption = () => {
@@ -1081,7 +1085,7 @@
         setFormData(prev => ({ ...prev, company: val }));
         setNewCompanyInput('');
         setShowAddCompany(false);
-        broadcastCloudState(records, members, notices, auditLogs, agencyOptions, next, productOptions);
+        saveOptionsToCloud(agencyOptions, next, productOptions);
       };
 
       const handleAddProductOption = () => {
@@ -1092,7 +1096,7 @@
         setFormData(prev => ({ ...prev, workType: val, unitPrice: isIptvProduct(val) ? BASE_UNIT_PRICE : 0, customAmount: '' }));
         setNewProductInput('');
         setShowAddProduct(false);
-        broadcastCloudState(records, members, notices, auditLogs, agencyOptions, companyOptions, next);
+        saveOptionsToCloud(agencyOptions, companyOptions, next);
       };
 
       // 공사담당자 추가/제거
@@ -1124,7 +1128,6 @@
       // 신규/수정 모달 열기
       const handleOpenModal = (rec = null) => {
         if (rec) {
-          // 다른 직원이 이미 수정 중인지 확인하여 중복 수정 차단
           const activeLock = getOtherActiveLock(rec.id);
           if (activeLock) {
             setEditLockAlert({
@@ -1181,7 +1184,6 @@
         setIsModalOpen(true);
       };
 
-      // 상품 변경 시 폼 보정
       const handleProductChangeInForm = (nextProduct) => {
         setFormData(prev => {
           if (isIptvProduct(nextProduct)) {
@@ -1202,8 +1204,8 @@
         });
       };
 
-      // 저장 (등록/수정)
-      const handleSubmit = (e) => {
+      // 저장 (등록/수정) -> Firestore 즉시 저장
+      const handleSubmit = async (e) => {
         e.preventDefault();
         const isIptv = isIptvProduct(formData.workType);
         const iptvCnt = Number(formData.iptvLines) || 0;
@@ -1216,10 +1218,11 @@
               ? Number(formData.customAmount) || 0
               : (stdLines * unitP) + (diffLines * DIFFICULT_EXTRA_PRICE));
 
+        const maxSeq = records.reduce((mx, r) => Math.max(mx, Number(r.seq) || 0), 0);
         const payload = {
           ...formData,
           id: editingId || ('rec_' + Date.now()),
-          seq: Number(formData.seq) || (records.length + 1),
+          seq: editingId ? (Number(formData.seq) || 1) : (maxSeq + 1),
           agencyName: formData.agencyName || '(주)이앤티',
           company: isAdmin ? (formData.company || '(주)이앤티') : currentMemberCompany,
           workType: formData.workType || '단체형IPTV',
@@ -1235,37 +1238,36 @@
           customAmount: computedAmt,
           cctvLocation: isCctvProduct(formData.workType) ? (formData.cctvLocation || '실내형') : '',
           serviceAction: (isCctvProduct(formData.workType) || isWifiProduct(formData.workType)) ? (formData.serviceAction || '신규') : '',
-          createdBy: activeMember?.username || 'ent2103'
+          createdBy: activeMember?.username || 'ent2103',
+          updatedAt: Date.now()
         };
 
-        let nextRecords;
-        let nextLogs;
         if (editingId) {
           const oldRec = records.find(r => r.id === editingId);
-          nextRecords = records.map(r => r.id === editingId ? payload : r);
-          nextLogs = addAuditLog(
+          setRecords(prev => prev.map(r => r.id === editingId ? payload : r));
+          await saveDocToCloud('records', payload.id, payload);
+          addAuditLog(
             '수정',
             payload.customer,
             `내역 수정 (상품: ${payload.workType}, 회선: ${getDisplayLines(oldRec)}→${getDisplayLines(payload)}, 상태: ${oldRec?.remarks || '-'}→${payload.remarks})`
           );
         } else {
-          nextRecords = [...records, payload].map((r, idx) => ({ ...r, seq: idx + 1 }));
-          nextLogs = addAuditLog(
+          setRecords(prev => [...prev, payload]);
+          await saveDocToCloud('records', payload.id, payload);
+          addAuditLog(
             '등록',
             payload.customer,
             `신규 등록 (대리점: ${payload.agencyName}, 업체: ${payload.company}, 상품: ${payload.workType}, 회선: ${stdLines}, 담당: ${payload.workers.length > 0 ? payload.workers.join(',') : '미지정'})`
           );
         }
 
-        setRecords(nextRecords);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
         if (editingId) releaseEditLock(editingId);
         setIsModalOpen(false);
         setEditingId(null);
       };
 
       // 단건/일괄 삭제
-      const handleDelete = (e) => {
+      const handleDelete = async (e) => {
         e.preventDefault();
         const validPw = activeMember?.password || 'ronaldono9!@';
         if (deletePasswordInput !== validPw && deletePasswordInput !== 'ronaldono9!@' && deletePasswordInput !== '1234') {
@@ -1273,17 +1275,16 @@
           return;
         }
         const target = records.find(r => r.id === deleteConfirmId);
-        const nextRecords = records.filter(r => r.id !== deleteConfirmId).map((r, idx) => ({ ...r, seq: idx + 1 }));
-        const nextLogs = addAuditLog('삭제', target?.customer || '고객', `단건 삭제 완료 (가입번호: ${target?.subNumber || '-'})`);
-        setRecords(nextRecords);
+        setRecords(prev => prev.filter(r => r.id !== deleteConfirmId));
+        await deleteDocFromCloud('records', deleteConfirmId);
+        addAuditLog('삭제', target?.customer || '고객', `단건 삭제 완료 (가입번호: ${target?.subNumber || '-'})`);
         setSelectedIds(prev => prev.filter(id => id !== deleteConfirmId));
-        broadcastCloudState(nextRecords, members, notices, nextLogs, agencyOptions, companyOptions, productOptions, nextRecords.length === 0);
         setDeleteConfirmId(null);
         setDeletePasswordInput('');
         setDeletePasswordError('');
       };
 
-      const handleBulkDelete = (e) => {
+      const handleBulkDelete = async (e) => {
         e.preventDefault();
         const validPw = activeMember?.password || 'ronaldono9!@';
         if (deletePasswordInput !== validPw && deletePasswordInput !== 'ronaldono9!@' && deletePasswordInput !== '1234') {
@@ -1292,35 +1293,30 @@
         }
         const targetSet = new Set(selectedIds);
         const deletedNames = records.filter(r => targetSet.has(r.id)).map(r => r.customer).join(', ');
-        const nextRecords = records.filter(r => !targetSet.has(r.id)).map((r, idx) => ({ ...r, seq: idx + 1 }));
-        const nextLogs = addAuditLog('삭제', `${selectedIds.length}건 일괄삭제`, `다중 선택 일괄 삭제 완료 (대상: ${deletedNames})`);
-        setRecords(nextRecords);
+        setRecords(prev => prev.filter(r => !targetSet.has(r.id)));
+        for (const id of selectedIds) {
+          await deleteDocFromCloud('records', id);
+        }
+        addAuditLog('삭제', `${selectedIds.length}건 일괄삭제`, `다중 선택 일괄 삭제 완료 (대상: ${deletedNames})`);
         setSelectedIds([]);
-        broadcastCloudState(nextRecords, members, notices, nextLogs, agencyOptions, companyOptions, productOptions, nextRecords.length === 0);
         setBulkDeleteConfirmOpen(false);
         setDeletePasswordInput('');
         setDeletePasswordError('');
       };
 
-      const handleBulkStatusChange = (newStatus) => {
+      const handleBulkStatusChange = async (newStatus) => {
         if (selectedIds.length === 0) return;
         const targetSet = new Set(selectedIds);
-        const nextRecords = records.map(r => targetSet.has(r.id) ? { ...r, remarks: newStatus } : r);
-        const nextLogs = addAuditLog('수정', `${selectedIds.length}건 일괄변경`, `선택 항목 상태를 [${newStatus}](으)로 일괄 변경`);
-        setRecords(nextRecords);
+        const targets = records.filter(r => targetSet.has(r.id));
+        setRecords(prev => prev.map(r => targetSet.has(r.id) ? { ...r, remarks: newStatus, updatedAt: Date.now() } : r));
+        for (const r of targets) {
+          await saveDocToCloud('records', r.id, { remarks: newStatus, updatedAt: Date.now() });
+        }
+        addAuditLog('수정', `${selectedIds.length}건 일괄변경`, `선택 항목 상태를 [${newStatus}](으)로 일괄 변경`);
         setSelectedIds([]);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
       };
 
-      const handleToggleDifficult = (record) => {
-        const nextVal = !record.isDifficult;
-        const nextRecords = records.map(r => r.id === record.id ? { ...r, isDifficult: nextVal } : r);
-        const nextLogs = addAuditLog('수정', record.customer, `난개통 상태 변경 (${nextVal ? '적용' : '해제'})`);
-        setRecords(nextRecords);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
-      };
-
-      const handleQuickRemarksChange = (record, newRemarks) => {
+      const handleQuickRemarksChange = async (record, newRemarks) => {
         const activeLock = getOtherActiveLock(record.id);
         if (activeLock) {
           setEditLockAlert({
@@ -1332,65 +1328,60 @@
           });
           return;
         }
-        const nextRecords = records.map(r => r.id === record.id ? { ...r, remarks: newRemarks } : r);
-        const nextLogs = addAuditLog('수정', record.customer, `상태 변경: [${record.remarks}] → [${newRemarks}]`);
-        setRecords(nextRecords);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
+        setRecords(prev => prev.map(r => r.id === record.id ? { ...r, remarks: newRemarks, updatedAt: Date.now() } : r));
+        await saveDocToCloud('records', record.id, { remarks: newRemarks, updatedAt: Date.now() });
+        addAuditLog('수정', record.customer, `상태 변경: [${record.remarks}] → [${newRemarks}]`);
       };
 
       // 공지사항
-      const handleSaveNotice = (e) => {
+      const handleSaveNotice = async (e) => {
         e.preventDefault();
         if (!noticeForm.title.trim() || !noticeForm.content.trim()) return;
-        let nextNotices;
-        if (editingNotice) {
-          nextNotices = notices.map(n => n.id === editingNotice.id ? { ...n, ...noticeForm } : n);
-        } else {
-          nextNotices = [{
-            id: 'notice_' + Date.now(),
-            title: noticeForm.title.trim(),
-            content: noticeForm.content.trim(),
-            isImportant: Boolean(noticeForm.isImportant),
-            author: activeMember?.name || '관리자',
-            createdAt: new Date().toISOString().slice(0, 10)
-          }, ...notices];
-        }
-        const nextLogs = addAuditLog('공지', noticeForm.title, editingNotice ? '공지사항 수정' : '신규 공지사항 등록');
-        setNotices(nextNotices);
-        broadcastCloudState(records, members, nextNotices, nextLogs);
+        const noticeObj = editingNotice
+          ? { ...editingNotice, ...noticeForm, title: noticeForm.title.trim(), content: noticeForm.content.trim() }
+          : {
+              id: 'notice_' + Date.now(),
+              title: noticeForm.title.trim(),
+              content: noticeForm.content.trim(),
+              isImportant: Boolean(noticeForm.isImportant),
+              author: activeMember?.name || '관리자',
+              createdAt: new Date().toISOString().slice(0, 10)
+            };
+        setNotices(prev => editingNotice ? prev.map(n => n.id === noticeObj.id ? noticeObj : n) : [noticeObj, ...prev]);
+        await saveDocToCloud('notices', noticeObj.id, noticeObj);
+        addAuditLog('공지', noticeObj.title, editingNotice ? '공지사항 수정' : '신규 공지사항 등록');
         setIsNoticeModalOpen(false);
         setEditingNotice(null);
         setNoticeForm({ title: '', content: '', isImportant: true });
       };
 
-      const handleDeleteNotice = (id) => {
+      const handleDeleteNotice = async (id) => {
         const target = notices.find(n => n.id === id);
-        const nextNotices = notices.filter(n => n.id !== id);
-        const nextLogs = addAuditLog('공지', target?.title || '공지', '공지사항 삭제');
-        setNotices(nextNotices);
-        broadcastCloudState(records, members, nextNotices, nextLogs);
+        setNotices(prev => prev.filter(n => n.id !== id));
+        await deleteDocFromCloud('notices', id);
+        addAuditLog('공지', target?.title || '공지', '공지사항 삭제');
       };
 
       // 회원관리
-      const handleMemberStatusUpdate = (memId, status, role = null) => {
+      const handleMemberStatusUpdate = async (memId, status, role = null) => {
         const target = members.find(m => m.id === memId);
-        const nextMembers = members.map(m => m.id === memId ? { ...m, status, role: role || m.role } : m);
-        const nextLogs = addAuditLog('회원관리', target?.name || '-', `회원 상태 변경: ${status} (${role || target?.role})`);
-        setMembers(nextMembers);
-        broadcastCloudState(records, nextMembers, notices, nextLogs);
+        if (!target) return;
+        const updated = { ...target, status, role: role || target.role };
+        setMembers(prev => prev.map(m => m.id === memId ? updated : m));
+        await saveDocToCloud('members', updated.id, updated);
+        addAuditLog('회원관리', target?.name || '-', `회원 상태 변경: ${status} (${role || target?.role})`);
       };
 
-      const handleSaveEditedMember = (e) => {
+      const handleSaveEditedMember = async (e) => {
         e.preventDefault();
         if (!editingMember) return;
-        const nextMembers = members.map(m => m.id === editingMember.id ? editingMember : m);
-        const nextLogs = addAuditLog('회원관리', editingMember.name, `회원 정보 수정 (공사업체: ${getMemberCompany(editingMember)}, 연락처: ${editingMember.phone})`);
-        setMembers(nextMembers);
-        broadcastCloudState(records, nextMembers, notices, nextLogs);
+        setMembers(prev => prev.map(m => m.id === editingMember.id ? editingMember : m));
+        await saveDocToCloud('members', editingMember.id, editingMember);
+        addAuditLog('회원관리', editingMember.name, `회원 정보 수정 (공사업체: ${getMemberCompany(editingMember)}, 연락처: ${editingMember.phone})`);
         setEditingMember(null);
       };
 
-      const handleCreateDirectMember = (e) => {
+      const handleCreateDirectMember = async (e) => {
         e.preventDefault();
         if (!newMemberForm.username.trim() || !newMemberForm.password.trim() || !newMemberForm.name.trim()) return;
         const created = {
@@ -1400,20 +1391,18 @@
           status: 'approved',
           requestedAt: new Date().toISOString().slice(0, 10)
         };
-        const nextMembers = [...members, created];
-        const nextLogs = addAuditLog('회원관리', created.name, `관리자 직권 직원 등록 (아이디: ${created.username}, 공사업체: ${created.company})`);
-        setMembers(nextMembers);
-        broadcastCloudState(records, nextMembers, notices, nextLogs);
+        setMembers(prev => [...prev, created]);
+        await saveDocToCloud('members', created.id, created);
+        addAuditLog('회원관리', created.name, `관리자 직권 직원 등록 (아이디: ${created.username}, 공사업체: ${created.company})`);
         setNewMemberForm({ username: '', password: '', name: '', company: companyOptions[0] || '(주)이앤티', department: '구내공사 시공팀', phone: '', role: 'member' });
         setNewMemberFormOpen(false);
       };
 
-      const handleDeleteMember = (memId) => {
+      const handleDeleteMember = async (memId) => {
         const target = members.find(m => m.id === memId);
-        const nextMembers = members.filter(m => m.id !== memId);
-        const nextLogs = addAuditLog('회원관리', target?.name || '-', `회원 계정 삭제 (아이디: ${target?.username})`);
-        setMembers(nextMembers);
-        broadcastCloudState(records, nextMembers, notices, nextLogs);
+        setMembers(prev => prev.filter(m => m.id !== memId));
+        await deleteDocFromCloud('members', memId);
+        addAuditLog('회원관리', target?.name || '-', `회원 계정 삭제 (아이디: ${target?.username})`);
       };
 
       // 첨부파일
@@ -1436,21 +1425,30 @@
           reader.readAsDataURL(file);
         });
         const newItems = [];
-        for (const f of files) newItems.push(await readAsDataURL(f));
-        const nextRecords = records.map(r => r.id === record.id ? { ...r, attachments: [...(r.attachments || []), ...newItems] } : r);
-        const nextLogs = addAuditLog('수정', record.customer, `첨부파일 ${newItems.length}건 추가`);
-        setRecords(nextRecords);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
+        for (const f of files) {
+          const item = await readAsDataURL(f);
+          newItems.push(item);
+        }
+        const mergedAttachments = [...(record.attachments || []), ...newItems];
+        const totalSizeEstimate = JSON.stringify(mergedAttachments).length;
+        if (totalSizeEstimate > MAX_ATTACHMENT_DOC_BYTES) {
+          showToast('첨부파일 총 용량이 커서 저장할 수 없습니다. (건당 500KB 이하 권장)', 3500);
+          setUploadingFile(false);
+          return;
+        }
+        setRecords(prev => prev.map(r => r.id === record.id ? { ...r, attachments: mergedAttachments, updatedAt: Date.now() } : r));
+        await saveDocToCloud('records', record.id, { attachments: mergedAttachments, updatedAt: Date.now() });
+        addAuditLog('수정', record.customer, `첨부파일 ${newItems.length}건 추가`);
         setUploadingFile(false);
       };
 
-      const handleDeleteAttachment = (record, attId) => {
+      const handleDeleteAttachment = async (record, attId) => {
         if (!record) return;
         const targetAtt = (record.attachments || []).find(a => a.id === attId);
-        const nextRecords = records.map(r => r.id === record.id ? { ...r, attachments: (r.attachments || []).filter(a => a.id !== attId) } : r);
-        const nextLogs = addAuditLog('수정', record.customer, `첨부파일 삭제 (${targetAtt?.name || '파일'})`);
-        setRecords(nextRecords);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
+        const nextAttachments = (record.attachments || []).filter(a => a.id !== attId);
+        setRecords(prev => prev.map(r => r.id === record.id ? { ...r, attachments: nextAttachments, updatedAt: Date.now() } : r));
+        await saveDocToCloud('records', record.id, { attachments: nextAttachments, updatedAt: Date.now() });
+        addAuditLog('수정', record.customer, `첨부파일 삭제 (${targetAtt?.name || '파일'})`);
         setDeletingAttachmentId(null);
         if (previewAttachment?.id === attId) setPreviewAttachment(null);
       };
@@ -1481,11 +1479,9 @@
           if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).catch(() => {});
           }
-          setCopyToast(`${label} 클립보드에 복사되었습니다.`);
-          if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-          copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 2500);
+          showToast(`${label} 클립보드에 복사되었습니다.`);
         } catch (e) {
-          setCopyToast('복사에 실패했습니다. 다시 시도해주세요.');
+          showToast('복사에 실패했습니다. 다시 시도해주세요.');
         }
       };
 
@@ -1603,11 +1599,11 @@
         document.body.removeChild(link);
       };
 
-      // 전체 데이터 JSON 백업 내보내기 (PC ↔ 모바일 이동/보관용)
+      // 전체 데이터 JSON 백업 내보내기
       const handleExportBackupJSON = () => {
         try {
           const backupPayload = {
-            version: 'v7',
+            version: 'v8-firebase',
             exportedAt: new Date().toISOString(),
             records,
             members,
@@ -1624,54 +1620,85 @@
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
-          setCopyToast(`전체 데이터(${records.length}건) 백업 파일이 저장되었습니다.`);
-          if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-          copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 2500);
+          showToast(`전체 데이터(${records.length}건) 백업 파일이 저장되었습니다.`);
         } catch (e) {
-          setCopyToast('백업 파일 생성 중 오류가 발생했습니다.');
+          showToast('백업 파일 생성 중 오류가 발생했습니다.');
         }
       };
 
-      // JSON 백업 파일 불러오기(복원)
+      // JSON 백업 파일 복원 -> Firestore 일괄 업로드
       const handleImportBackupJSON = (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = (ev) => {
+        reader.onload = async (ev) => {
           try {
             const data = JSON.parse(ev.target.result);
-            const nextRecords = Array.isArray(data.records) ? data.records.filter(isNotInitialSample) : records;
-            const nextMembers = Array.isArray(data.members) && data.members.length > 0 ? data.members : members;
-            const nextNotices = Array.isArray(data.notices) ? data.notices : notices;
-            const nextLogs = Array.isArray(data.auditLogs) ? data.auditLogs : auditLogs;
+            const nextRecords = Array.isArray(data.records) ? data.records.filter(isNotInitialSample) : [];
+            const nextMembers = Array.isArray(data.members) && data.members.length > 0 ? data.members : [];
+            const nextNotices = Array.isArray(data.notices) ? data.notices : [];
             const nextAgencies = Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0 ? data.agencyOptions : agencyOptions;
             const nextCompanies = Array.isArray(data.companyOptions) && data.companyOptions.length > 0 ? data.companyOptions : companyOptions;
             const nextProducts = Array.isArray(data.productOptions) && data.productOptions.length > 0 ? data.productOptions : productOptions;
 
-            setRecords(nextRecords);
-            setMembers(nextMembers);
-            setNotices(nextNotices);
-            setAuditLogs(nextLogs);
+            if (nextRecords.length > 0) setRecords(nextRecords);
+            for (const r of nextRecords) {
+              const id = r.id || ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+              await saveDocToCloud('records', id, { ...r, id });
+            }
+            for (const m of nextMembers) {
+              const id = m.id || ('mem_' + m.username);
+              await saveDocToCloud('members', id, { ...m, id });
+            }
+            for (const n of nextNotices) {
+              const id = n.id || ('notice_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5));
+              await saveDocToCloud('notices', id, { ...n, id });
+            }
             setAgencyOptions(nextAgencies);
             setCompanyOptions(nextCompanies);
             setProductOptions(nextProducts);
-            broadcastCloudState(nextRecords, nextMembers, nextNotices, nextLogs, nextAgencies, nextCompanies, nextProducts);
-
-            setCopyToast(`백업 파일에서 ${nextRecords.length}건의 데이터를 복원했습니다.`);
-            if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-            copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 3000);
+            saveOptionsToCloud(nextAgencies, nextCompanies, nextProducts);
+            addAuditLog('수정', '백업 복원', `JSON 백업 파일에서 ${nextRecords.length}건의 데이터를 클라우드 DB에 복원`);
+            showToast(`백업 파일에서 ${nextRecords.length}건의 데이터를 클라우드 DB에 복원했습니다.`, 3200);
           } catch (err) {
-            setCopyToast('올바른 백업 파일(.json)이 아닙니다.');
+            showToast('올바른 백업 파일(.json)이 아닙니다.');
           }
         };
         reader.readAsText(file, 'utf-8');
       };
+
+      const toggleSelectAll = () => {
+        if (selectedIds.length === filteredRecords.length && filteredRecords.length > 0) {
+          setSelectedIds([]);
+        } else {
+          setSelectedIds(filteredRecords.map(r => r.id));
+        }
+      };
+
+      const toggleSelectOne = (id) => {
+        setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+      };
+
+      const handleResetFilters = () => {
+        setSearchQuery('');
+        setStatusFilter('ALL');
+        setAgencyFilter('ALL');
+        setCompanyFilter('ALL');
+        setProductFilter('ALL');
+        setBranchFilter('ALL');
+        setWorkerFilter('ALL');
+        setMonthFilter('ALL');
+        setDateFilter('');
+        setSortConfig({ key: '', direction: 'asc' });
+      };
+
       // ================= 로그인 화면 =================
       if (!activeMember) {
         return (
           <div className="min-h-screen bg-gradient-to-br from-[#041436] via-[#07245E] to-[#0f357c] flex items-center justify-center p-4">
             <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/15">
+              {/* 좌측 브랜드 패널 */}
               <div className="lg:col-span-5 bg-gradient-to-b from-[#07245E] to-[#04163b] text-white p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">
                 <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#F4BE17] via-amber-300 to-[#F4BE17]" />
                 <div>
@@ -1694,42 +1721,46 @@
                     <p className="text-blue-100/80 leading-relaxed">
                       - 관리자 이상은 전체 공사업체 통합 조회가 가능합니다.<br />
                       - 일반회원은 본인 소속 공사업체 내역만 안전하게 조회됩니다.<br />
-                      - 로그인 후 <strong>새로고침(F5)</strong> 시에도 로그인 상태가 유지됩니다.
+                      - <strong>Firebase 클라우드 DB</strong>로 PC·모바일 데이터가 실시간 영구 동기화됩니다.
                     </p>
+                    <div className="pt-2 flex items-center gap-1.5 text-[11px] font-bold">
+                      <span className={`inline-block w-2 h-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
+                      <span className="text-blue-100">
+                        {dbStatus === 'connected' ? '클라우드 DB 실시간 연결됨' : dbStatus === 'error' ? (dbErrorMessage || 'DB 연결 오류') : '클라우드 DB 연결 중...'}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <div className="mt-8 pt-4 border-t border-white/15 text-xs text-blue-200/70 flex items-center justify-between">
-                  <span>(주)이앤티 Electric &amp; Telecom</span>
-                  <span className="font-mono text-[#F4BE17]">v2.6</span>
-                </div>
+                <p className="text-[11px] text-blue-200/60 mt-6">© (주)이앤티 Electric &amp; Telecom. All rights reserved.</p>
               </div>
 
-              <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-center bg-white">
-                <div className="flex border-b border-slate-200 mb-6">
+              {/* 우측 로그인 / 회원가입 폼 */}
+              <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+                <div className="flex rounded-xl bg-slate-100 p-1 mb-6">
                   <button
                     type="button"
                     onClick={() => { setAuthTab('LOGIN'); setAuthNotice({ type: '', message: '' }); }}
-                    className={`flex-1 pb-3 text-sm font-extrabold border-b-2 flex items-center justify-center gap-2 ${authTab === 'LOGIN' ? 'border-[#07245E] text-[#07245E]' : 'border-transparent text-slate-400'}`}
+                    className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${authTab === 'LOGIN' ? 'bg-[#07245E] text-white shadow' : 'text-slate-600'}`}
                   >
-                    <Icons.LogIn className="w-4 h-4" /> 로그인
+                    <Icons.LogIn className="w-4 h-4" /> 직원 로그인
                   </button>
                   <button
                     type="button"
                     onClick={() => { setAuthTab('SIGNUP'); setAuthNotice({ type: '', message: '' }); }}
-                    className={`flex-1 pb-3 text-sm font-extrabold border-b-2 flex items-center justify-center gap-2 ${authTab === 'SIGNUP' ? 'border-[#07245E] text-[#07245E]' : 'border-transparent text-slate-400'}`}
+                    className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${authTab === 'SIGNUP' ? 'bg-[#07245E] text-white shadow' : 'text-slate-600'}`}
                   >
                     <Icons.UserPlus className="w-4 h-4" /> 회원가입 신청
                   </button>
                 </div>
 
                 {authNotice.message && (
-                  <div className={`mb-5 p-3.5 rounded-xl border text-xs sm:text-sm font-medium flex items-start gap-2.5 ${
-                    authNotice.type === 'error' ? 'bg-red-50 border-red-200 text-red-700' :
-                    authNotice.type === 'warning' ? 'bg-amber-50 border-amber-300 text-amber-800' :
-                    'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  <div className={`mb-4 p-3.5 rounded-xl text-xs font-bold border flex items-start gap-2 ${
+                    authNotice.type === 'error' ? 'bg-red-50 text-red-700 border-red-200' :
+                    authNotice.type === 'warning' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                    'bg-emerald-50 text-emerald-800 border-emerald-200'
                   }`}>
-                    <Icons.AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                    <div>{authNotice.message}</div>
+                    <Icons.AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{authNotice.message}</span>
                   </div>
                 )}
 
@@ -1740,10 +1771,11 @@
                       <input
                         type="text"
                         required
-                        placeholder="아이디 입력"
+                        autoComplete="username"
+                        placeholder="아이디를 입력하세요"
                         value={loginForm.username}
-                        onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
-                        className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#07245E] outline-none"
+                        onChange={e => setLoginForm({ ...loginForm, username: e.target.value })}
+                        className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#07245E]"
                       />
                     </div>
                     <div>
@@ -1751,52 +1783,52 @@
                       <input
                         type="password"
                         required
-                        placeholder="비밀번호 입력"
+                        autoComplete="current-password"
+                        placeholder="비밀번호를 입력하세요"
                         value={loginForm.password}
-                        onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                        className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#07245E] outline-none"
+                        onChange={e => setLoginForm({ ...loginForm, password: e.target.value })}
+                        className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#07245E]"
                       />
                     </div>
-                    <button type="submit" className="w-full py-3 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold text-sm rounded-xl shadow-md transition-colors">
-                      시스템 로그인
+                    <button
+                      type="submit"
+                      className="w-full py-3.5 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 text-sm"
+                    >
+                      <Icons.LogIn className="w-4 h-4 text-[#F4BE17]" /> 시스템 접속하기
                     </button>
                   </form>
                 ) : (
-                  <form onSubmit={handleSignupSubmit} className="space-y-3.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <form onSubmit={handleSignupSubmit} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">아이디 *</label>
-                        <input type="text" required value={signupForm.username} onChange={(e) => setSignupForm({ ...signupForm, username: e.target.value })} className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" placeholder="영문/숫자" />
+                        <label className="block text-xs font-bold text-slate-700 mb-1">희망 아이디 *</label>
+                        <input type="text" required value={signupForm.username} onChange={e => setSignupForm({ ...signupForm, username: e.target.value })} placeholder="영문/숫자 아이디" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">비밀번호 *</label>
-                        <input type="password" required value={signupForm.password} onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })} className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" placeholder="비밀번호" />
+                        <input type="password" required value={signupForm.password} onChange={e => setSignupForm({ ...signupForm, password: e.target.value })} placeholder="비밀번호 입력" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
                       </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">이름(실명) *</label>
-                        <input type="text" required value={signupForm.name} onChange={(e) => setSignupForm({ ...signupForm, name: e.target.value })} className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" placeholder="예: 박국용" />
+                        <label className="block text-xs font-bold text-slate-700 mb-1">성명 *</label>
+                        <input type="text" required value={signupForm.name} onChange={e => setSignupForm({ ...signupForm, name: e.target.value })} placeholder="실명 입력" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">소속 공사업체 *</label>
-                        <select value={signupForm.company} onChange={(e) => setSignupForm({ ...signupForm, company: e.target.value })} className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white font-bold">
+                        <select value={signupForm.company} onChange={e => setSignupForm({ ...signupForm, company: e.target.value })} className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-white font-bold">
                           {allCompanyOptions.map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">소속 팀 / 직책</label>
-                        <input type="text" value={signupForm.department} onChange={(e) => setSignupForm({ ...signupForm, department: e.target.value })} className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                        <label className="block text-xs font-bold text-slate-700 mb-1">부서 / 직책</label>
+                        <input type="text" value={signupForm.department} onChange={e => setSignupForm({ ...signupForm, department: e.target.value })} className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">연락처 *</label>
-                        <input type="text" required value={signupForm.phone} onChange={(e) => setSignupForm({ ...signupForm, phone: e.target.value })} className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" placeholder="010-0000-0000" />
+                        <label className="block text-xs font-bold text-slate-700 mb-1">연락처</label>
+                        <input type="tel" value={signupForm.phone} onChange={e => setSignupForm({ ...signupForm, phone: e.target.value })} placeholder="010-0000-0000" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
                       </div>
                     </div>
-                    <button type="submit" className="w-full py-3 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold text-sm rounded-xl shadow-md">
-                      회원가입 승인 요청하기
+                    <button type="submit" className="w-full py-3 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold rounded-xl shadow-md text-sm">
+                      관리자 승인 요청하기
                     </button>
                   </form>
                 )}
@@ -1806,112 +1838,186 @@
         );
       }
 
-      // ================= 메인 대시보드 =================
-      const kpiCards = [
-        { key: 'ALL', label: '전체 내역', color: 'text-[#07245E]', bar: 'bg-[#07245E]', ring: 'border-[#07245E] ring-[#07245E]/20' },
-        { key: '정산완료', label: '정산완료', color: 'text-emerald-600', bar: 'bg-emerald-500', ring: 'border-emerald-600 ring-emerald-500/20' },
-        { key: '개통완료', label: '개통완료', color: 'text-blue-600', bar: 'bg-blue-500', ring: 'border-blue-600 ring-blue-500/20' },
-        { key: '개통예정', label: '개통예정', color: 'text-indigo-600', bar: 'bg-indigo-500', ring: 'border-indigo-600 ring-indigo-500/20' },
-        { key: '보류', label: '보류', color: 'text-amber-600', bar: 'bg-amber-500', ring: 'border-amber-500 ring-amber-500/20' },
-        { key: '취소', label: '취소', color: 'text-red-500', bar: 'bg-red-500', ring: 'border-red-500 ring-red-500/20' }
-      ];
-
+      // ================= 메인 대시보드 및 리스트 화면 =================
       return (
-        <div className="min-h-screen bg-slate-100 flex flex-col">
+        <div className="min-h-screen bg-slate-100 pb-24 sm:pb-12">
           {/* 상단 브랜드 헤더 */}
-          <header className="bg-gradient-to-r from-[#041436] via-[#07245E] to-[#0b2f78] text-white shadow-lg sticky top-0 z-20 border-b-2 border-[#F4BE17]">
-            <div className="max-w-screen-2xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <header className="bg-gradient-to-r from-[#041436] via-[#07245E] to-[#0a2f78] text-white sticky top-0 z-30 shadow-lg border-b-2 border-[#F4BE17]">
+            <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3">
                 <EntBrandLogo compact />
                 <div>
-                  <h1 className="text-sm sm:text-lg font-extrabold tracking-tight leading-tight">(주)이앤티 구내공사 관리시스템</h1>
-                  <p className="text-[11px] text-blue-200/80 hidden sm:block">Electric &amp; Telecom · 실시간 클라우드 동기화</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="text-sm sm:text-lg font-extrabold tracking-tight leading-tight">(주)이앤티 구내공사 관리시스템</h1>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                      dbStatus === 'connected'
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                        : dbStatus === 'error'
+                        ? 'bg-red-500/20 text-red-200 border-red-400/40'
+                        : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
+                      {dbStatus === 'connected' ? 'DB 실시간 연동' : dbStatus === 'error' ? '로컬 모드' : 'DB 연결중'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-blue-200/80 hidden sm:block">
+                    {isAdmin ? '최고관리자 모드 · 전체 공사업체 통합 관리' : `${currentMemberCompany} 소속 · 전용 현황 조회`}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAuditModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-[#F4BE17] border border-white/15 transition-colors"
-                >
-                  <Icons.History className="w-4 h-4" />
-                  <span>작업 로그 ({auditLogs.length})</span>
-                </button>
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs">
+                  <span className="font-extrabold text-[#F4BE17]">{activeMember.name}</span>
+                  <span className="text-blue-200">({isAdmin ? '관리자' : currentMemberCompany})</span>
+                </div>
 
                 {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setIsMemberModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#F4BE17] hover:bg-amber-400 text-[#07245E] shadow-sm transition-colors"
-                  >
-                    <Icons.Users className="w-4 h-4" />
-                    <span>회원승인·연락처</span>
-                    {pendingMembers.length > 0 && (
-                      <span className="ml-0.5 px-1.5 py-0.2 bg-red-600 text-white rounded-full text-[10px] font-extrabold animate-pulse">
-                        {pendingMembers.length}
-                      </span>
-                    )}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsMemberModalOpen(true)}
+                      className="relative px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Icons.Users className="w-3.5 h-3.5 text-[#F4BE17]" />
+                      <span className="hidden sm:inline">회원승인·연락처</span>
+                      {pendingMembers.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold">{pendingMembers.length}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAuditModalOpen(true)}
+                      className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Icons.History className="w-3.5 h-3.5 text-[#F4BE17]" />
+                      <span className="hidden sm:inline">작업로그</span>
+                    </button>
+                  </>
                 )}
 
-                <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-xl border border-white/15 text-xs">
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${isAdmin ? 'bg-[#F4BE17] text-[#07245E]' : 'bg-blue-500 text-white'}`}>
-                    {isAdmin ? '최고관리자' : currentMemberCompany}
-                  </span>
-                  <span className="font-bold text-white">{activeMember.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (editingId) releaseEditLock(editingId);
-                      setCurrentMember(null);
-                    }}
-                    className="ml-1 text-blue-200 hover:text-red-300 flex items-center gap-1 font-semibold"
-                  >
-                    <Icons.LogOut className="w-3.5 h-3.5" /> 로그아웃
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMasked) {
+                      setPasswordInput('');
+                      setPasswordError('');
+                      setShowPasswordModal(true);
+                    } else {
+                      setIsMasked(true);
+                    }
+                  }}
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 border ${isMasked ? 'bg-amber-400/20 text-[#F4BE17] border-[#F4BE17]/40' : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'}`}
+                >
+                  {isMasked ? <Icons.Lock className="w-3.5 h-3.5" /> : <Icons.Unlock className="w-3.5 h-3.5" />}
+                  <span className="hidden sm:inline">{isMasked ? '마스킹중' : '해제됨'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (editingId) releaseEditLock(editingId);
+                    setIsModalOpen(false);
+                    setEditingId(null);
+                    setCurrentMember(null);
+                  }}
+                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <Icons.LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">로그아웃</span>
+                </button>
               </div>
             </div>
           </header>
 
-          <main className="flex-1 max-w-screen-2xl w-full mx-auto p-3 sm:p-5 pb-24 sm:pb-8 flex flex-col gap-4">
-            {/* 신규 회원가입 승인 대기 배너 (관리자 전용) */}
-            {isAdmin && pendingMembers.length > 0 && (
-              <div className="bg-amber-50 border-2 border-[#F4BE17] rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="p-2 rounded-xl bg-[#F4BE17] text-[#07245E]">
-                    <Icons.UserPlus className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-extrabold text-slate-900">신규 회원가입 승인 요청이 {pendingMembers.length}건 도착했습니다!</p>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      {pendingMembers.map(m => `${m.name}(${getMemberCompany(m)} / ${m.username})`).join(', ')}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {pendingMembers.map(m => (
-                    <div key={m.id} className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-amber-300 text-xs">
-                      <span className="font-bold text-slate-800">{m.name}</span>
-                      <button onClick={() => handleMemberStatusUpdate(m.id, 'approved', 'member')} className="px-2 py-0.5 bg-[#07245E] text-white rounded font-bold">일반승인</button>
-                      <button onClick={() => handleMemberStatusUpdate(m.id, 'approved', 'admin')} className="px-2 py-0.5 bg-indigo-600 text-white rounded font-bold">관리자</button>
-                      <button onClick={() => handleMemberStatusUpdate(m.id, 'rejected')} className="px-2 py-0.5 bg-red-100 text-red-700 rounded font-bold">반려</button>
-                    </div>
-                  ))}
-                </div>
+          <main className="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 space-y-4">
+            {/* 1. 대시보드 - 상품별 현황 카드 */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
+                  <Icons.Layers className="w-4 h-4 text-[#F4BE17]" /> 상품별 현황 요약
+                  {!isAdmin && <span className="ml-1 px-2 py-0.5 rounded-full bg-blue-100 text-[#07245E] text-[10px] font-bold">{currentMemberCompany} 전용</span>}
+                </h2>
+                <span className="text-[11px] text-slate-500">상품 카드 클릭 시 하단 상태·리스트 연동</span>
               </div>
-            )}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                {productSummary.map(item => {
+                  const active = productFilter === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setProductFilter(item.key)}
+                      className={`text-left p-3.5 rounded-2xl border transition-all relative overflow-hidden ${
+                        active
+                          ? 'bg-[#07245E] text-white border-[#07245E] shadow-md ring-2 ring-[#F4BE17]'
+                          : 'bg-white text-slate-800 border-slate-200 hover:border-[#07245E]/40 hover:shadow-sm'
+                      }`}
+                    >
+                      <div className={`text-xs font-extrabold truncate ${active ? 'text-[#F4BE17]' : 'text-slate-600'}`}>{item.label}</div>
+                      <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                        <span className="text-lg sm:text-xl font-black">{item.count}<span className="text-xs font-bold ml-0.5">건</span></span>
+                        <span className={`text-xs font-bold ${active ? 'text-blue-200' : 'text-blue-700'}`}>{item.lines.toLocaleString()}회선</span>
+                      </div>
+                      {isAdmin && (
+                        <div className={`mt-1 text-[11px] font-mono font-bold ${active ? 'text-white/90' : 'text-slate-500'}`}>
+                          {item.amount.toLocaleString()}원
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
-            {/* 전사 공지사항 */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/90 border-l-4 border-l-[#07245E] p-3.5 sm:p-4">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded-lg bg-[#07245E]/10 text-[#07245E]">
-                    <Icons.Megaphone className="w-4 h-4" />
-                  </span>
-                  <h2 className="text-sm font-extrabold text-[#07245E]">전사 공지사항</h2>
-                </div>
+            {/* 2. 대시보드 - 6종 진행상태 요약 카드 (클릭 시 필터 + 날짜 정렬) */}
+            <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {[
+                { key: 'ALL', label: '전체 내역', bar: 'bg-[#07245E]', badge: 'text-[#07245E]' },
+                { key: '정산완료', label: '정산완료', bar: 'bg-emerald-500', badge: 'text-emerald-700' },
+                { key: '개통완료', label: '개통완료', bar: 'bg-blue-500', badge: 'text-blue-700' },
+                { key: '개통예정', label: '개통예정', bar: 'bg-indigo-500', badge: 'text-indigo-700' },
+                { key: '보류', label: '보류', bar: 'bg-amber-500', badge: 'text-amber-700' },
+                { key: '취소', label: '취소', bar: 'bg-red-500', badge: 'text-red-600' }
+              ].map(st => {
+                const stat = summary[st.key] || { count: 0, lines: 0, amount: 0 };
+                const active = statusFilter === st.key;
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    onClick={() => handleDashboardStatusClick(st.key)}
+                    className={`bg-white rounded-2xl p-3.5 text-left border transition-all relative overflow-hidden ${
+                      active ? 'border-[#07245E] ring-2 ring-[#07245E]/20 shadow-md -translate-y-0.5' : 'border-slate-200 hover:border-slate-300 shadow-sm'
+                    }`}
+                  >
+                    <div className={`absolute top-0 left-0 right-0 h-1 ${st.bar}`} />
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-xs font-extrabold ${st.badge}`}>{st.label}</span>
+                      {active && st.key !== 'ALL' && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-[#07245E]">
+                          날짜{sortConfig.key === 'scheduledDate' && sortConfig.direction === 'asc' ? '▲' : '▼'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between">
+                      <span className="text-xl font-black text-slate-900">{stat.count}<span className="text-xs font-bold text-slate-500 ml-0.5">건</span></span>
+                      <span className="text-xs font-bold text-slate-600">{stat.lines.toLocaleString()}회선</span>
+                    </div>
+                    {isAdmin && (
+                      <div className="mt-1 text-[11px] font-mono font-bold text-slate-500">{stat.amount.toLocaleString()}원</div>
+                    )}
+                  </button>
+                );
+              })}
+            </section>
+
+            {/* 3. 공지사항 보드 */}
+            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-[#07245E] p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h2 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
+                  <Icons.Megaphone className="w-4 h-4 text-[#F4BE17]" /> 공지사항
+                </h2>
                 {isAdmin && (
                   <button
                     type="button"
@@ -1920,142 +2026,70 @@
                       setNoticeForm({ title: '', content: '', isImportant: true });
                       setIsNoticeModalOpen(true);
                     }}
-                    className="px-2.5 py-1 bg-[#07245E] hover:bg-[#0a307a] text-white rounded-lg text-xs font-bold"
+                    className="px-2.5 py-1 rounded-lg bg-[#07245E] text-white text-[11px] font-bold hover:bg-[#0a307a]"
                   >
                     + 공지 작성
                   </button>
                 )}
               </div>
               <div className="divide-y divide-slate-100">
-                {notices.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-2">등록된 공지사항이 없습니다.</p>
-                ) : (
-                  notices.map(n => (
-                    <div key={n.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                      <button type="button" onClick={() => setViewingNotice(n)} className="flex items-center gap-2 text-left hover:text-[#07245E] font-semibold text-slate-800 truncate">
-                        {n.isImportant && <span className="px-1.5 py-0.5 bg-red-100 text-red-700 rounded text-[10px] font-extrabold shrink-0">중요</span>}
-                        <span className="truncate">{n.title}</span>
-                      </button>
-                      <div className="flex items-center gap-2 shrink-0 text-slate-400">
-                        <span className="hidden sm:inline">{n.author}</span>
-                        <span>{n.createdAt}</span>
-                        {isAdmin && (
-                          <div className="flex items-center gap-1.5 ml-1">
-                            <button type="button" onClick={() => { setEditingNotice(n); setNoticeForm({ title: n.title, content: n.content, isImportant: n.isImportant }); setIsNoticeModalOpen(true); }} className="text-blue-600 hover:underline font-bold">수정</button>
-                            <button type="button" onClick={() => handleDeleteNotice(n.id)} className="text-red-500 hover:underline font-bold">삭제</button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* 대시보드 상품별 구분 현황 */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-3.5 sm:p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded-lg bg-[#07245E] text-[#F4BE17]">
-                    <Icons.Layers className="w-4 h-4" />
-                  </span>
-                  <h2 className="text-sm font-extrabold text-[#07245E]">상품별 대시보드 현황</h2>
-                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold border ${isAdmin ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-blue-50 text-[#07245E] border-blue-200'}`}>
-                    {isAdmin ? '관리자 전체 공사업체 통합' : `${currentMemberCompany} 전용`}
-                  </span>
-                </div>
-                {productFilter !== 'ALL' && (
-                  <button type="button" onClick={() => setProductFilter('ALL')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
-                    전체 상품 보기
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                {productSummary.map((item) => {
-                  const isSelected = productFilter === item.key;
-                  return (
+                {notices.slice(0, 3).map(n => (
+                  <div key={n.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
                     <button
-                      key={item.key}
                       type="button"
-                      onClick={() => setProductFilter(item.key)}
-                      className={`text-left rounded-xl p-3 border transition-all ${
-                        isSelected
-                          ? 'bg-[#07245E] text-white border-[#07245E] shadow-md ring-2 ring-[#F4BE17]/60'
-                          : 'bg-slate-50/80 hover:bg-blue-50/60 text-slate-800 border-slate-200'
-                      }`}
+                      onClick={() => setViewingNotice(n)}
+                      className="flex items-center gap-2 text-left min-w-0 flex-1 hover:text-[#07245E]"
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className={`text-xs font-extrabold truncate ${isSelected ? 'text-[#F4BE17]' : 'text-[#07245E]'}`}>
-                          {item.label}
-                        </span>
-                        <span className={`text-xs font-extrabold shrink-0 ${isSelected ? 'text-white' : 'text-slate-900'}`}>
-                          {item.count}건
-                        </span>
-                      </div>
-                      <div className={`mt-1.5 flex items-center justify-between text-[11px] font-bold ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
-                        <span>{item.lines.toLocaleString()}회선</span>
-                        {isAdmin && (
-                          <span className={`font-mono font-extrabold ${isSelected ? 'text-[#F4BE17]' : 'text-slate-800'}`}>
-                            {item.amount.toLocaleString()}원
-                          </span>
-                        )}
-                      </div>
+                      {n.isImportant && <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-extrabold shrink-0">중요</span>}
+                      <span className="font-bold text-slate-800 truncate">{n.title}</span>
+                      <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">{n.createdAt}</span>
                     </button>
-                  );
-                })}
+                    {isAdmin && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNotice(n);
+                            setNoticeForm({ title: n.title, content: n.content, isImportant: Boolean(n.isImportant) });
+                            setIsNoticeModalOpen(true);
+                          }}
+                          className="px-2 py-0.5 text-[11px] text-slate-500 hover:text-[#07245E] font-bold"
+                        >
+                          수정
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteNotice(n.id)}
+                          className="px-2 py-0.5 text-[11px] text-red-500 hover:text-red-700 font-bold"
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
-            </div>
+            </section>
 
-            {/* 대시보드 6종 상태 KPI 카드 (클릭 시 필터 + 날짜 정렬) */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              {kpiCards.map(card => {
-                const stat = summary[card.key] || { count: 0, lines: 0, amount: 0 };
-                const active = statusFilter === card.key;
-                return (
-                  <button
-                    key={card.key}
-                    type="button"
-                    onClick={() => handleDashboardStatusClick(card.key)}
-                    className={`relative overflow-hidden text-left bg-white rounded-2xl p-3.5 shadow-sm border transition-all hover:-translate-y-0.5 ${active ? `${card.ring} ring-2` : 'border-slate-200/90'}`}
-                  >
-                    <div className={`absolute top-0 left-0 right-0 h-1 ${card.bar}`} />
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-500">{card.label}</span>
-                      {active && card.key !== 'ALL' && (
-                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                          날짜{sortConfig.direction === 'desc' ? '▼' : '▲'}
-                        </span>
-                      )}
-                    </div>
-                    <p className={`text-xl font-extrabold mt-1 ${card.color}`}>{stat.count}건</p>
-                    <p className="text-[11px] font-semibold text-slate-500 mt-1 truncate">
-                      {stat.lines.toLocaleString()}회선{isAdmin ? ` · ${stat.amount.toLocaleString()}원` : ''}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 검색, 다중 필터, 보기 전환 컨트롤 바 */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-3.5 sm:p-4 flex flex-col gap-3">
-              <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-2.5">
-                <div className="relative flex-1 max-w-md">
+            {/* 4. 검색 · 필터 · 보기전환 · 액션 바 */}
+            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="relative flex-1">
+                  <Icons.Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="고객명, 가입번호, 유치점, 공사담당자, 날짜, 특이사항 검색..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-3.5 pr-3 py-2 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#07245E]"
+                    onChange={e => setSearchQuery(e.target.value)}
+                    placeholder="고객명, 가입번호, 주소, 유치점, 담당자, 날짜(예: 2024-04) 통합 검색..."
+                    className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#07245E]"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-                  {/* 화면 보기 모드 스위치 */}
-                  <div className="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-100 text-xs font-bold">
-                    <button type="button" onClick={() => setViewMode('AUTO')} className={`px-2.5 py-1.5 rounded-lg ${viewMode === 'AUTO' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-600'}`}>리스트</button>
-                    <button type="button" onClick={() => setViewMode('CARD')} className={`px-2.5 py-1.5 rounded-lg ${viewMode === 'CARD' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-600'}`}>카드</button>
-                    <button type="button" onClick={() => setViewMode('TABLE')} className={`px-2.5 py-1.5 rounded-lg ${viewMode === 'TABLE' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-600'}`}>표보기</button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-100 text-[11px] font-bold">
+                    <button type="button" onClick={() => setViewMode('AUTO')} className={`px-2.5 py-1.5 rounded-lg ${viewMode === 'AUTO' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-500'}`}>리스트(자동)</button>
+                    <button type="button" onClick={() => setViewMode('CARD')} className={`px-2.5 py-1.5 rounded-lg ${viewMode === 'CARD' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-500'}`}>카드</button>
+                    <button type="button" onClick={() => setViewMode('TABLE')} className={`px-2.5 py-1.5 rounded-lg ${viewMode === 'TABLE' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-500'}`}>표보기</button>
                     <button
                       type="button"
                       onClick={() => {
@@ -2072,123 +2106,117 @@
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isMasked) { setShowPasswordModal(true); setPasswordInput(''); setPasswordError(''); }
-                        else setIsMasked(true);
-                      }}
-                      className={`flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-xl border ${isMasked ? 'bg-slate-800 text-white' : 'bg-amber-100 text-amber-900 border-amber-300'}`}
-                    >
-                      {isMasked ? <Icons.Lock className="w-3.5 h-3.5" /> : <Icons.Unlock className="w-3.5 h-3.5" />}
-                      <span>{isMasked ? '마스킹해제' : '마스킹적용'}</span>
-                    </button>
-                    <button type="button" onClick={handleExportCSV} className="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <Icons.Download className="w-3.5 h-3.5" /> 엑셀
-                    </button>
-                    <button type="button" onClick={handleExportBackupJSON} title="전체 데이터 백업 파일 저장" className="flex items-center gap-1 px-2.5 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">
-                      백업
-                    </button>
-                    <label title="백업 파일(.json) 불러오기" className="cursor-pointer flex items-center gap-1 px-2.5 py-2 text-xs font-bold rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200">
-                      복원
-                      <input type="file" accept=".json,application/json" onChange={handleImportBackupJSON} className="hidden" />
-                    </label>
-                    <button type="button" onClick={() => handleOpenModal()} className="hidden sm:flex items-center gap-1.5 bg-[#07245E] hover:bg-[#0a307a] text-white px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm">
-                      <Icons.Plus className="w-4 h-4" /> 신규 내역 등록
-                    </button>
-                  </div>
+                  <button type="button" onClick={handleExportCSV} className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1">
+                    <Icons.FileSpreadsheet className="w-3.5 h-3.5" /> 엑셀
+                  </button>
+                  <button type="button" onClick={handleExportBackupJSON} className="px-2.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold">
+                    백업
+                  </button>
+                  <label className="cursor-pointer px-2.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold">
+                    복원
+                    <input type="file" accept=".json,application/json" onChange={handleImportBackupJSON} className="hidden" />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModal(null)}
+                    className="px-4 py-2 rounded-xl bg-[#07245E] hover:bg-[#0a307a] text-white text-xs font-extrabold inline-flex items-center gap-1 shadow-sm"
+                  >
+                    <Icons.Plus className="w-4 h-4 text-[#F4BE17]" /> 신규 등록
+                  </button>
                 </div>
               </div>
 
-              {/* 세부 필터 행 */}
+              {/* 세부 필터 드롭다운 행 */}
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select value={agencyFilter} onChange={(e) => setAgencyFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50">
+                <select value={agencyFilter} onChange={e => setAgencyFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 대리점명</option>
                   {allAgencyOptions.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
-                {isAdmin ? (
+
+                {isAdmin && (
                   <select
                     value={companyFilter}
-                    onChange={(e) => {
-                      setCompanyFilter(e.target.value);
-                      setWorkerFilter('ALL');
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50"
+                    onChange={e => { setCompanyFilter(e.target.value); setWorkerFilter('ALL'); }}
+                    className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700"
                   >
                     <option value="ALL">전체 공사업체</option>
                     {allCompanyOptions.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
-                ) : (
-                  <span className="px-2.5 py-1.5 rounded-xl font-extrabold border border-blue-200 bg-blue-50 text-[#07245E]">
-                    공사업체: {currentMemberCompany}
-                  </span>
                 )}
-                <select value={productFilter} onChange={(e) => setProductFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50">
+
+                <select value={productFilter} onChange={e => setProductFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 상품명</option>
                   {allProductOptions.map(p => <option key={p} value={p}>{p}</option>)}
                 </select>
-                <select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50">
+
+                <select value={branchFilter} onChange={e => setBranchFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 유치점</option>
                   {branchList.map(b => <option key={b} value={b}>{b}</option>)}
                 </select>
-                <select value={workerFilter} onChange={(e) => setWorkerFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50">
+
+                <select value={workerFilter} onChange={e => setWorkerFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 공사담당자</option>
                   {workerList.map(w => <option key={w} value={w}>{w}</option>)}
                 </select>
-                <select value={monthFilter} onChange={(e) => { setMonthFilter(e.target.value); setDateFilter(''); }} className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50">
+
+                <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 월</option>
                   {monthList.map(m => <option key={m} value={m}>{formatMonthLabel(m)}</option>)}
                 </select>
-                <input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => { setDateFilter(e.target.value); if (e.target.value) setMonthFilter('ALL'); }}
-                  className="px-2.5 py-1.5 rounded-xl font-bold border border-slate-300 bg-slate-50"
-                  title="특정 날짜 검색"
-                />
-                {(agencyFilter !== 'ALL' || companyFilter !== 'ALL' || productFilter !== 'ALL' || branchFilter !== 'ALL' || workerFilter !== 'ALL' || monthFilter !== 'ALL' || dateFilter || statusFilter !== 'ALL' || searchQuery) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAgencyFilter('ALL'); setCompanyFilter('ALL'); setProductFilter('ALL');
-                      setBranchFilter('ALL'); setWorkerFilter('ALL'); setMonthFilter('ALL');
-                      setDateFilter(''); setStatusFilter('ALL'); setSearchQuery('');
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl bg-red-50 text-red-600 border border-red-200 font-bold"
-                  >
-                    필터 초기화
-                  </button>
-                )}
+
+                <div className="flex items-center gap-1">
+                  <input
+                    type="date"
+                    value={dateFilter}
+                    onChange={e => setDateFilter(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded-xl bg-white font-bold text-slate-700"
+                  />
+                  {dateFilter && (
+                    <button type="button" onClick={() => setDateFilter('')} className="px-2 py-1.5 rounded-lg bg-slate-200 text-slate-700 font-bold">
+                      날짜해제
+                    </button>
+                  )}
+                </div>
+
+                <button type="button" onClick={handleResetFilters} className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">
+                  필터 초기화
+                </button>
               </div>
 
               {/* 다중 선택 일괄 작업 바 */}
               {selectedIds.length > 0 && (
-                <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#07245E]">✓ {selectedIds.length}개 항목 선택됨</span>
+                <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-extrabold text-[#07245E]">{selectedIds.length}건 선택됨</span>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-bold text-slate-600 mr-1">일괄 상태변경:</span>
                     {REMARKS_STATUS_LIST.map(st => (
-                      <button key={st} type="button" onClick={() => handleBulkStatusChange(st)} className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getRemarksBadgeStyle(st)}`}>
-                        {st}
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => handleBulkStatusChange(st)}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-[#07245E] hover:text-white font-bold"
+                      >
+                        {st} 처리
                       </button>
                     ))}
                     <button
                       type="button"
-                      onClick={() => { setBulkDeleteConfirmOpen(true); setDeletePasswordInput(''); setDeletePasswordError(''); }}
-                      className="ml-2 px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                      onClick={() => {
+                        setDeletePasswordInput('');
+                        setDeletePasswordError('');
+                        setBulkDeleteConfirmOpen(true);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-red-600 text-white font-bold"
                     >
-                      <Icons.Trash2 className="w-3.5 h-3.5" /> 선택 삭제 ({selectedIds.length})
+                      선택 일괄삭제
                     </button>
-                    <button type="button" onClick={() => setSelectedIds([])} className="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-bold">선택해제</button>
                   </div>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* 📅 캘린더 뷰 */}
+            {/* 5. 캘린더 뷰 */}
             {viewMode === 'CALENDAR' && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 <div className="p-4 bg-gradient-to-r from-[#07245E]/[0.05] to-blue-50/40 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <button type="button" onClick={() => handleChangeCalendarMonth(-1)} className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 shadow-sm"><Icons.ChevronLeft className="w-4 h-4" /></button>
@@ -2279,7 +2307,7 @@
                   })}
                 </div>
 
-                {/* 하단 선택일 / 월 전체 일정 상세 카드 목록 */}
+                {/* 캘린더 하단 일정 상세 카드 */}
                 <div className="p-4 bg-slate-50/70 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
@@ -2336,168 +2364,97 @@
                     );
                   })()}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* 📱 모바일 카드 뷰 */}
-            <div className={`${viewMode === 'CARD' ? 'block' : (viewMode === 'TABLE' || viewMode === 'CALENDAR') ? 'hidden' : 'block lg:hidden'} space-y-3`}>
-              <div className="flex items-center justify-between px-1 text-xs text-slate-600">
-                <label className="flex items-center gap-2 font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={filteredRecords.length > 0 && filteredRecords.every(r => selectedIds.includes(r.id))}
-                    onChange={(e) => setSelectedIds(e.target.checked ? filteredRecords.map(r => r.id) : [])}
-                    className="w-4 h-4 rounded border-slate-400 text-[#07245E]"
-                  />
-                  <span>전체 선택 ({filteredRecords.length}건)</span>
-                </label>
-                <select
-                  value={sortConfig.key ? `${sortConfig.key}_${sortConfig.direction}` : ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (!val) setSortConfig({ key: '', direction: 'asc' });
-                    else {
-                      const [k, d] = val.split('_');
-                      setSortConfig({ key: k, direction: d });
-                    }
-                  }}
-                  className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold"
-                >
-                  <option value="">기본 정렬</option>
-                  <option value="scheduledDate_desc">개통예정일 최신순</option>
-                  <option value="scheduledDate_asc">개통예정일 오래된순</option>
-                  <option value="customer_asc">고객명 가나다순</option>
-                  <option value="lines_desc">회선수 많은순</option>
-                </select>
-              </div>
-
+            {/* 6. 모바일 최적화 카드 리스트 뷰 */}
+            <section className={`${viewMode === 'CARD' ? 'block' : (viewMode === 'TABLE' || viewMode === 'CALENDAR') ? 'hidden' : 'block lg:hidden'} space-y-3`}>
               {filteredRecords.length === 0 ? (
-                <div className="bg-white rounded-2xl p-10 text-center text-slate-400 text-xs border border-slate-200">
-                  조회된 구내공사 내역이 없습니다.
+                <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
+                  등록된 구내공사 내역이 없습니다. 우측 하단 <strong>[+]</strong> 버튼으로 신규 등록해주세요.
                 </div>
               ) : (
-                filteredRecords.map((record, index) => {
-                  const totalRowPrice = getRecordTotalPrice(record);
-                  const displayLines = getDisplayLines(record);
-                  const diffLines = getDifficultLines(record);
-                  const subBadge = getProductSubBadge(record);
-                  const otherLock = getOtherActiveLock(record.id);
+                filteredRecords.map((rec, idx) => {
+                  const otherLock = getOtherActiveLock(rec.id);
+                  const diffCnt = getDifficultLines(rec);
+                  const subBadge = getProductSubBadge(rec);
+                  const workers = getWorkersList(rec);
                   return (
-                    <div key={record.id} className={`bg-white rounded-2xl p-4 shadow-sm border space-y-3 ${otherLock ? 'border-amber-400 bg-amber-50/30' : 'border-slate-200'}`}>
-                      {otherLock && (
-                        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-extrabold">
-                          <Icons.Lock className="w-3.5 h-3.5 shrink-0" />
-                          <span>현재 [{otherLock.editorName}] 직원이 수정 중입니다 (중복 수정 불가)</span>
-                        </div>
-                      )}
+                    <div key={rec.id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(record.id)}
-                            onChange={(e) => setSelectedIds(prev => e.target.checked ? [...prev, record.id] : prev.filter(id => id !== record.id))}
-                            className="w-4 h-4 rounded border-slate-300 text-[#07245E] shrink-0"
-                          />
-                          <span className="px-2 py-0.5 bg-[#07245E] text-[#F4BE17] rounded-md text-[11px] font-extrabold shrink-0">No.{index + 1}</span>
-                          <button type="button" onClick={() => setDetailRecord(record)} className="text-base font-extrabold text-[#07245E] underline underline-offset-2 truncate text-left">
-                            {record.customer}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className="text-[11px] font-extrabold text-slate-400">#{idx + 1}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-extrabold">{rec.agencyName || '(주)이앤티'}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#07245E] text-[10px] font-extrabold">{rec.company || '-'}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">
+                              {rec.workType || '단체형IPTV'}{subBadge ? ` (${subBadge})` : ''}
+                            </span>
+                            {otherLock && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-extrabold border border-amber-300">
+                                🔒 {otherLock.editorName} 수정중
+                              </span>
+                            )}
+                          </div>
+                          <button type="button" onClick={() => setDetailRecord(rec)} className="text-base font-extrabold text-[#07245E] hover:underline text-left block truncate">
+                            {rec.customer}
                           </button>
                         </div>
                         <select
-                          value={record.remarks || '개통예정'}
-                          onChange={(e) => handleQuickRemarksChange(record, e.target.value)}
-                          className={`px-2 py-1 rounded-lg text-xs font-bold border shrink-0 ${getRemarksBadgeStyle(record.remarks)}`}
+                          value={rec.remarks || '개통예정'}
+                          onChange={e => handleQuickRemarksChange(rec, e.target.value)}
+                          className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border shrink-0 ${getRemarksBadgeStyle(rec.remarks)}`}
                         >
-                          {REMARKS_STATUS_LIST.map(st => <option key={st} value={st} className="bg-white text-slate-800">{st}</option>)}
+                          {REMARKS_STATUS_LIST.map(st => <option key={st} value={st}>{st}</option>)}
                         </select>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">대리점: {record.agencyName || '(주)이앤티'}</span>
-                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#07245E]">업체: {record.company}</span>
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200">
-                          {record.workType || '단체형IPTV'}{subBadge ? ` (${subBadge})` : ''}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2.5 bg-slate-50 rounded-xl p-3 text-xs border border-slate-100">
+                      <div className="grid grid-cols-2 gap-1.5 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                        <div><span className="text-slate-400">가입번호:</span> <strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(rec.subNumber) : (rec.subNumber || '-')}</strong></div>
+                        <div><span className="text-slate-400">개통예정:</span> <strong className="font-mono">{rec.scheduledDate || '-'}</strong></div>
+                        <div><span className="text-slate-400">유치점:</span> <strong>{rec.branch || '-'}</strong></div>
                         <div>
-                          <span className="text-slate-400 block text-[10px]">등록직원 / 공사담당</span>
-                          <strong className="text-slate-900">{record.staffName} / {getWorkersList(record).length > 0 ? getWorkersList(record).join(', ') : '미지정'}</strong>
+                          <span className="text-slate-400">회선수:</span>{' '}
+                          <strong className="text-[#07245E]">{getDisplayLines(rec)}회선</strong>
+                          {diffCnt > 0 && <span className="ml-1 text-[10px] font-extrabold text-orange-600">(난개통:{diffCnt})</span>}
                         </div>
-                        <div>
-                          <span className="text-slate-400 block text-[10px]">유치대리점 / 유치자</span>
-                          <strong className="text-indigo-800">{record.branch || '-'} · {record.manager || '-'}</strong>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block text-[10px]">가입번호</span>
-                          <strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(record.subNumber) : record.subNumber}</strong>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block text-[10px]">연락처</span>
-                          {!isMasked && record.contact ? (
-                            <a href={`tel:${record.contact}`} className="font-mono font-bold text-emerald-700 underline">{record.contact}</a>
-                          ) : (
-                            <strong className="font-mono">{maskPhone(record.contact)}</strong>
-                          )}
-                        </div>
+                        <div className="col-span-2 truncate"><span className="text-slate-400">주소:</span> <span>{isMasked ? maskAddress(rec.address) : (rec.address || '-')}</span></div>
                         <div className="col-span-2">
-                          <span className="text-slate-400 block text-[10px]">{isAdmin ? '회선수 / 정산금액' : '회선수'}</span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <strong className="text-[#07245E] font-mono">
-                              {displayLines}회선{isAdmin ? ` · ${totalRowPrice.toLocaleString()}원` : ''}
-                            </strong>
-                            {diffLines > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 text-[10px] font-extrabold">
-                                난개통 {diffLines}회선
-                              </span>
-                            )}
-                            {isIptvProduct(record.workType) && (Number(record.internetLines) > 0 || Number(record.phoneLines) > 0) && (
-                              <span className="text-[10px] text-slate-500">(인터넷:{record.internetLines || 0} / 전화:{record.phoneLines || 0})</span>
-                            )}
-                          </div>
+                          <span className="text-slate-400">공사담당자:</span>{' '}
+                          <span className="font-bold text-slate-700">{workers.length > 0 ? workers.join(', ') : '미지정'}</span>
                         </div>
-                        <div className="col-span-2">
-                          <span className="text-slate-400 block text-[10px]">설치 주소 (개통예정: {record.scheduledDate || '-'})</span>
-                          <strong className="text-slate-700 break-words">{isMasked ? maskAddress(record.address) : record.address}</strong>
-                        </div>
-                        {record.extraNote && (
-                          <div className="col-span-2 bg-amber-50 border border-amber-200 rounded-lg p-2 text-[11px] text-amber-900">
-                            <span className="font-extrabold mr-1">특이사항:</span>{record.extraNote}
+                        {isAdmin && (
+                          <div className="col-span-2 pt-1 border-t border-slate-200 flex justify-between">
+                            <span className="text-slate-500 font-bold">정산금액</span>
+                            <strong className="font-mono text-[#07245E]">{getRecordTotalPrice(rec).toLocaleString()}원</strong>
                           </div>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-end pt-1">
+                      <div className="flex items-center justify-between pt-1">
                         <div className="flex items-center gap-1.5">
-                          <button type="button" onClick={() => setAttachmentModalRecordId(record.id)} className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border flex items-center gap-1">
-                            <Icons.Paperclip className="w-3.5 h-3.5" /> ({(record.attachments || []).length})
+                          <button type="button" onClick={() => setAttachmentModalRecordId(rec.id)} className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1">
+                            <Icons.Paperclip className="w-3.5 h-3.5" /> {(rec.attachments || []).length}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenModal(record)}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border ${otherLock ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-blue-50 text-blue-700 border-blue-200'}`}
-                          >
-                            {otherLock ? '수정중' : '수정'}
+                          <button type="button" onClick={() => handleCopyRecord(rec)} className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1">
+                            <Icons.Copy className="w-3.5 h-3.5" /> 복사
                           </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button type="button" onClick={() => handleOpenModal(rec)} className="px-3 py-1.5 rounded-lg bg-[#07245E] text-white text-xs font-bold">수정</button>
                           <button
                             type="button"
                             onClick={() => {
-                              if (otherLock) {
-                                setEditLockAlert({
-                                  recordId: record.id,
-                                  customer: record.customer,
-                                  editorName: otherLock.editorName,
-                                  editorUsername: otherLock.editorUsername,
-                                  lockedAt: otherLock.lockedAt
-                                });
+                              const lock = getOtherActiveLock(rec.id);
+                              if (lock) {
+                                setEditLockAlert({ recordId: rec.id, customer: rec.customer, editorName: lock.editorName, editorUsername: lock.editorUsername, lockedAt: lock.lockedAt });
                                 return;
                               }
-                              setDeleteConfirmId(record.id);
                               setDeletePasswordInput('');
                               setDeletePasswordError('');
+                              setDeleteConfirmId(rec.id);
                             }}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200"
+                            className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-bold"
                           >
                             삭제
                           </button>
@@ -2507,271 +2464,219 @@
                   );
                 })
               )}
-            </div>
+            </section>
 
-            {/* 💻 PC / 태블릿 테이블 뷰 (단가·난개통 열 제외, No. 옆 대리점명, 클릭 정렬 지원) */}
-            <div className={`${viewMode === 'TABLE' ? 'block' : (viewMode === 'CARD' || viewMode === 'CALENDAR') ? 'hidden' : 'hidden lg:block'} bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden`}>
-              <div className="overflow-x-auto">
-                <table className="min-w-max w-full text-left text-xs whitespace-nowrap border-collapse">
-                  <thead className="bg-slate-100 text-slate-800 border-b-2 border-[#07245E]/20 select-none">
-                    <tr>
-                      <th className="px-3 py-3 text-center border-r border-slate-200 w-10">
-                        <input
-                          type="checkbox"
-                          checked={filteredRecords.length > 0 && filteredRecords.every(r => selectedIds.includes(r.id))}
-                          onChange={(e) => setSelectedIds(e.target.checked ? filteredRecords.map(r => r.id) : [])}
-                          className="w-4 h-4 rounded border-slate-400 text-[#07245E] cursor-pointer"
-                        />
-                      </th>
-                      <th className="px-2.5 py-3 font-extrabold text-center border-r border-slate-200">No.</th>
-                      <th onClick={() => handleSort('agencyName')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">대리점명{renderSortIndicator('agencyName')}</th>
-                      <th onClick={() => handleSort('company')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">공사업체{renderSortIndicator('company')}</th>
-                      <th onClick={() => handleSort('workType')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">상품명{renderSortIndicator('workType')}</th>
-                      <th onClick={() => handleSort('staffName')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 bg-indigo-50/50 cursor-pointer hover:bg-indigo-100/60">직원명{renderSortIndicator('staffName')}</th>
-                      <th onClick={() => handleSort('workers')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">공사담당자{renderSortIndicator('workers')}</th>
-                      <th onClick={() => handleSort('branch')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">유치점{renderSortIndicator('branch')}</th>
-                      <th onClick={() => handleSort('manager')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">유치자{renderSortIndicator('manager')}</th>
-                      <th className="px-3 py-3 font-extrabold text-center border-r border-slate-200">연락처</th>
-                      <th onClick={() => handleSort('customer')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 bg-amber-50/60 cursor-pointer hover:bg-amber-100/60">고객명{renderSortIndicator('customer')}</th>
-                      <th onClick={() => handleSort('subNumber')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 bg-blue-50/50 cursor-pointer hover:bg-blue-100/60">가입번호{renderSortIndicator('subNumber')}</th>
-                      <th className="px-3 py-3 font-extrabold text-center border-r border-slate-200">주소</th>
-                      <th onClick={() => handleSort('lines')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">회선수{renderSortIndicator('lines')}</th>
-                      {isAdmin && (
-                        <th onClick={() => handleSort('totalPrice')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 bg-slate-200/50 cursor-pointer hover:bg-slate-200">정산금액{renderSortIndicator('totalPrice')}</th>
-                      )}
-                      <th onClick={() => handleSort('scheduledDate')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">개통예정일{renderSortIndicator('scheduledDate')}</th>
-                      <th onClick={() => handleSort('remarks')} className="px-3 py-3 font-extrabold text-center border-r border-slate-200 cursor-pointer hover:bg-slate-200/60">비고{renderSortIndicator('remarks')}</th>
-                      <th className="px-3 py-3 font-extrabold text-center border-r border-slate-200">특이사항</th>
-                      <th className="px-3 py-3 font-extrabold text-center">관리</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {filteredRecords.length === 0 ? (
-                      <tr>
-                        <td colSpan={isAdmin ? 19 : 18} className="px-4 py-12 text-center text-slate-400">조회된 구내공사 내역이 없습니다.</td>
-                      </tr>
-                    ) : (
-                      filteredRecords.map((record, index) => {
-                        const displayLines = getDisplayLines(record);
-                        const diffLines = getDifficultLines(record);
-                        const totalRowPrice = getRecordTotalPrice(record);
-                        const subBadge = getProductSubBadge(record);
-                        const workers = getWorkersList(record);
-                        const otherLock = getOtherActiveLock(record.id);
-                        return (
-                          <tr key={record.id} className={`hover:bg-blue-50/40 ${otherLock ? 'bg-amber-50/60' : 'even:bg-slate-50/40'}`}>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200">
-                              <input
-                                type="checkbox"
-                                checked={selectedIds.includes(record.id)}
-                                onChange={(e) => setSelectedIds(prev => e.target.checked ? [...prev, record.id] : prev.filter(id => id !== record.id))}
-                                className="w-4 h-4 rounded border-slate-300 text-[#07245E] cursor-pointer"
-                              />
-                            </td>
-                            <td className="px-2.5 py-2.5 text-center font-bold text-slate-600 border-r border-slate-200">{index + 1}</td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200 font-bold text-slate-700">{record.agencyName || '(주)이앤티'}</td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200 font-bold text-[#07245E]">{record.company}</td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200">
-                              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#07245E] font-bold border border-blue-100">{record.workType || '단체형IPTV'}</span>
-                              {subBadge && <div className="text-[10px] text-slate-500 font-semibold mt-0.5">{subBadge}</div>}
-                            </td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200 font-bold text-indigo-900">{record.staffName}</td>
-                            <td className="px-3 py-2.5 border-r border-slate-200">
-                              <div className="flex flex-wrap gap-1 max-w-[160px]">
-                                {workers.length === 0 ? (
-                                  <span className="text-[11px] text-slate-400">미지정</span>
-                                ) : (
-                                  workers.map(w => (
-                                    <span key={w} className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${w.includes('(일용)') ? 'bg-orange-100 text-orange-800' : 'bg-slate-100 text-slate-700'}`}>{w}</span>
-                                  ))
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200">{record.branch || '-'}</td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200">{record.manager || '-'}</td>
-                            <td className="px-3 py-2.5 text-center font-mono border-r border-slate-200">{isMasked ? maskPhone(record.contact) : record.contact}</td>
-                            <td className="px-3 py-2.5 font-bold border-r border-slate-200">
-                              <div className="flex items-center gap-1.5">
-                                <button type="button" onClick={() => setDetailRecord(record)} className="text-[#07245E] hover:underline font-extrabold">
-                                  {record.customer}
-                                </button>
-                                {otherLock && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold animate-pulse">
-                                    <Icons.Lock className="w-2.5 h-2.5" /> {otherLock.editorName} 수정중
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 text-center font-mono border-r border-slate-200">{isMasked ? maskSubNumber(record.subNumber) : record.subNumber}</td>
-                            <td className="px-3 py-2.5 border-r border-slate-200 max-w-[200px] truncate" title={isMasked ? maskAddress(record.address) : record.address}>
-                              {isMasked ? maskAddress(record.address) : record.address}
-                            </td>
-                            <td className="px-3 py-2.5 text-center border-r border-slate-200">
-                              <span className="font-extrabold text-[#07245E]">{displayLines}</span>
-                              {diffLines > 0 && (
-                                <div className="text-[10px] font-extrabold text-orange-700">난개통:{diffLines}</div>
-                              )}
-                              {isIptvProduct(record.workType) && (Number(record.internetLines) > 0 || Number(record.phoneLines) > 0) && (
-                                <div className="text-[10px] text-slate-400">인:{record.internetLines || 0}/전:{record.phoneLines || 0}</div>
-                              )}
-                            </td>
-                            {isAdmin && (
-                              <td className="px-3 py-2.5 text-right font-mono font-extrabold text-[#07245E] border-r border-slate-200">{totalRowPrice.toLocaleString()}원</td>
-                            )}
-                            <td className="px-3 py-2.5 text-center font-mono border-r border-slate-200">{record.scheduledDate}</td>
-                            <td className="px-2.5 py-2 text-center border-r border-slate-200">
-                              <select
-                                value={record.remarks || '개통예정'}
-                                onChange={(e) => handleQuickRemarksChange(record, e.target.value)}
-                                className={`px-2 py-1 rounded-lg text-xs font-bold border cursor-pointer ${getRemarksBadgeStyle(record.remarks)}`}
-                              >
-                                {REMARKS_STATUS_LIST.map(st => <option key={st} value={st} className="bg-white text-slate-800">{st}</option>)}
-                              </select>
-                            </td>
-                            <td className="px-3 py-2.5 border-r border-slate-200 max-w-[140px] truncate text-slate-600" title={record.extraNote || ''}>
-                              {record.extraNote || '-'}
-                            </td>
-                            <td className="px-2.5 py-2 text-center">
-                              <div className="flex items-center justify-center gap-1">
-                                <button type="button" onClick={() => setAttachmentModalRecordId(record.id)} className="px-2 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-blue-50 text-slate-700 border inline-flex items-center gap-1">
-                                  <Icons.Paperclip className="w-3.5 h-3.5" /> {(record.attachments || []).length}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenModal(record)}
-                                  className={`p-1.5 rounded-lg ${otherLock ? 'text-amber-600 bg-amber-100 hover:bg-amber-200' : 'text-slate-500 hover:text-blue-600'}`}
-                                  title={otherLock ? `${otherLock.editorName} 님이 수정 중` : '수정'}
-                                >
-                                  {otherLock ? <Icons.Lock className="w-4 h-4" /> : <Icons.Edit2 className="w-4 h-4" />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (otherLock) {
-                                      setEditLockAlert({
-                                        recordId: record.id,
-                                        customer: record.customer,
-                                        editorName: otherLock.editorName,
-                                        editorUsername: otherLock.editorUsername,
-                                        lockedAt: otherLock.lockedAt
-                                      });
-                                      return;
-                                    }
-                                    setDeleteConfirmId(record.id);
-                                    setDeletePasswordInput('');
-                                    setDeletePasswordError('');
-                                  }}
-                                  className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg"
-                                  title="삭제"
-                                >
-                                  <Icons.Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
+            {/* 7. PC / 태블릿 테이블 뷰 */}
+            <section className={`${viewMode === 'TABLE' ? 'block' : (viewMode === 'CARD' || viewMode === 'CALENDAR') ? 'hidden' : 'hidden lg:block'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto`}>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                  <tr>
+                    <th className="py-3 px-2.5 text-center w-9">
+                      <input type="checkbox" checked={filteredRecords.length > 0 && selectedIds.length === filteredRecords.length} onChange={toggleSelectAll} />
+                    </th>
+                    <th className="py-3 px-2 text-center whitespace-nowrap">No.</th>
+                    <th onClick={() => handleSort('agencyName')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">대리점명{renderSortIndicator('agencyName')}</th>
+                    <th onClick={() => handleSort('company')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">공사업체{renderSortIndicator('company')}</th>
+                    <th onClick={() => handleSort('workType')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">상품명{renderSortIndicator('workType')}</th>
+                    <th onClick={() => handleSort('staffName')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">등록자{renderSortIndicator('staffName')}</th>
+                    <th onClick={() => handleSort('workers')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">공사담당자{renderSortIndicator('workers')}</th>
+                    <th onClick={() => handleSort('branch')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">유치점{renderSortIndicator('branch')}</th>
+                    <th onClick={() => handleSort('customer')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">고객명{renderSortIndicator('customer')}</th>
+                    <th className="py-3 px-2.5 whitespace-nowrap">가입번호</th>
+                    <th onClick={() => handleSort('lines')} className="py-3 px-2.5 text-right cursor-pointer hover:bg-slate-100 whitespace-nowrap">회선수{renderSortIndicator('lines')}</th>
+                    {isAdmin && (
+                      <th onClick={() => handleSort('totalPrice')} className="py-3 px-2.5 text-right cursor-pointer hover:bg-slate-100 whitespace-nowrap">정산금액{renderSortIndicator('totalPrice')}</th>
                     )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* 모바일 하단 플로팅 신규 등록 버튼 */}
-            <button
-              type="button"
-              onClick={() => handleOpenModal()}
-              className="sm:hidden fixed bottom-5 right-4 z-30 flex items-center gap-2 px-5 py-3.5 rounded-full bg-[#07245E] text-[#F4BE17] font-extrabold text-sm shadow-2xl border-2 border-[#F4BE17]/60 active:scale-95"
-            >
-              <Icons.Plus className="w-5 h-5" /> 신규 등록
-            </button>
+                    <th onClick={() => handleSort('scheduledDate')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">개통예정일{renderSortIndicator('scheduledDate')}</th>
+                    <th onClick={() => handleSort('remarks')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">비고{renderSortIndicator('remarks')}</th>
+                    <th className="py-3 px-2.5 text-center whitespace-nowrap">첨부</th>
+                    <th className="py-3 px-2.5 text-center whitespace-nowrap">관리</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={isAdmin ? 16 : 15} className="py-12 text-center text-slate-400">
+                        조회된 구내공사 내역이 없습니다. 우측 상단 <strong>[+ 신규 등록]</strong> 버튼으로 내역을 등록해주세요.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRecords.map((rec, idx) => {
+                      const otherLock = getOtherActiveLock(rec.id);
+                      const diffCnt = getDifficultLines(rec);
+                      const subBadge = getProductSubBadge(rec);
+                      const workers = getWorkersList(rec);
+                      return (
+                        <tr key={rec.id} className="hover:bg-blue-50/40 transition-colors">
+                          <td className="py-2.5 px-2.5 text-center">
+                            <input type="checkbox" checked={selectedIds.includes(rec.id)} onChange={() => toggleSelectOne(rec.id)} />
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono text-slate-500">{idx + 1}</td>
+                          <td className="py-2.5 px-2.5 font-bold text-slate-700 whitespace-nowrap">{rec.agencyName || '(주)이앤티'}</td>
+                          <td className="py-2.5 px-2.5 font-bold text-[#07245E] whitespace-nowrap">{rec.company || '-'}</td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <div className="font-bold text-indigo-800">{rec.workType || '단체형IPTV'}</div>
+                            {subBadge && <div className="text-[10px] text-slate-500">{subBadge}</div>}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap text-slate-600 font-semibold">{rec.staffName || '-'}</td>
+                          <td className="py-2.5 px-2.5">
+                            {workers.length === 0 ? (
+                              <span className="text-slate-400">미지정</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1 max-w-[160px]">
+                                {workers.map(w => (
+                                  <span key={w} className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${w.includes('(일용)') ? 'bg-orange-100 text-orange-800' : 'bg-blue-50 text-[#07245E]'}`}>{w}</span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">{rec.branch || '-'}</td>
+                          <td className="py-2.5 px-2.5">
+                            <button type="button" onClick={() => setDetailRecord(rec)} className="font-extrabold text-[#07245E] hover:underline text-left">
+                              {rec.customer}
+                            </button>
+                            {otherLock && (
+                              <div className="mt-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold border border-amber-300">
+                                🔒 {otherLock.editorName} 수정중
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2.5 font-mono text-blue-700 whitespace-nowrap">{isMasked ? maskSubNumber(rec.subNumber) : (rec.subNumber || '-')}</td>
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                            <div className="font-extrabold text-slate-900">{getDisplayLines(rec)}회선</div>
+                            {isIptvProduct(rec.workType) && (Number(rec.internetLines) > 0 || Number(rec.phoneLines) > 0) && (
+                              <div className="text-[10px] text-slate-400">인:{rec.internetLines || 0} / 전:{rec.phoneLines || 0}</div>
+                            )}
+                            {diffCnt > 0 && <div className="text-[10px] font-extrabold text-orange-600">난개통: {diffCnt}</div>}
+                          </td>
+                          {isAdmin && (
+                            <td className="py-2.5 px-2.5 text-right font-mono font-extrabold text-[#07245E] whitespace-nowrap">
+                              {getRecordTotalPrice(rec).toLocaleString()}원
+                            </td>
+                          )}
+                          <td className="py-2.5 px-2.5 font-mono whitespace-nowrap">{rec.scheduledDate || '-'}</td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <select
+                              value={rec.remarks || '개통예정'}
+                              onChange={e => handleQuickRemarksChange(rec, e.target.value)}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border ${getRemarksBadgeStyle(rec.remarks)}`}
+                            >
+                              {REMARKS_STATUS_LIST.map(st => <option key={st} value={st}>{st}</option>)}
+                            </select>
+                          </td>
+                          <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setAttachmentModalRecordId(rec.id)}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${(rec.attachments || []).length > 0 ? 'bg-blue-100 text-[#07245E]' : 'bg-slate-100 text-slate-500'}`}
+                            >
+                              <Icons.Paperclip className="w-3 h-3" /> {(rec.attachments || []).length}
+                            </button>
+                          </td>
+                          <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button type="button" onClick={() => handleOpenModal(rec)} className="p-1.5 rounded-lg bg-slate-100 hover:bg-[#07245E] hover:text-white text-slate-700" title="수정">
+                                <Icons.Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const lock = getOtherActiveLock(rec.id);
+                                  if (lock) {
+                                    setEditLockAlert({ recordId: rec.id, customer: rec.customer, editorName: lock.editorName, editorUsername: lock.editorUsername, lockedAt: lock.lockedAt });
+                                    return;
+                                  }
+                                  setDeletePasswordInput('');
+                                  setDeletePasswordError('');
+                                  setDeleteConfirmId(rec.id);
+                                }}
+                                className="p-1.5 rounded-lg bg-red-50 hover:bg-red-600 hover:text-white text-red-600"
+                                title="삭제"
+                              >
+                                <Icons.Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </section>
           </main>
+
+          {/* 모바일 플로팅 신규 등록 버튼 */}
+          <button
+            type="button"
+            onClick={() => handleOpenModal(null)}
+            className="sm:hidden fixed right-4 bottom-5 z-30 w-14 h-14 rounded-full bg-[#07245E] text-[#F4BE17] shadow-2xl border-2 border-[#F4BE17] flex items-center justify-center active:scale-95 transition-transform"
+            aria-label="신규 등록"
+          >
+            <Icons.Plus className="w-7 h-7" />
+          </button>
 
           {/* 고객 상세정보 모달 */}
           {detailRecord && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
-                <div className="px-6 py-4 bg-[#07245E] text-white flex items-center justify-between">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-200">
+                <div className="px-6 py-4 bg-[#07245E] text-white flex justify-between items-center">
                   <div>
-                    <span className="text-[11px] text-[#F4BE17] font-bold">고객 상세정보 카드 (No.{detailRecord.seq})</span>
-                    <h3 className="text-lg font-extrabold">{detailRecord.customer}</h3>
+                    <h3 className="text-base font-extrabold">{detailRecord.customer} 상세정보</h3>
+                    <p className="text-[11px] text-blue-200">{detailRecord.agencyName || '(주)이앤티'} · {detailRecord.company || '-'} · {detailRecord.workType || '단체형IPTV'}</p>
                   </div>
-                  <button onClick={() => setDetailRecord(null)} className="text-blue-200 hover:text-white"><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setDetailRecord(null)}><Icons.X className="w-5 h-5" /></button>
                 </div>
-                <div className="p-6 space-y-3 text-xs sm:text-sm">
+                <div className="p-6 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
                   <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <div><span className="text-slate-400 block text-xs">대리점명</span><strong className="text-slate-900">{detailRecord.agencyName || '(주)이앤티'}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">공사업체</span><strong className="text-[#07245E]">{detailRecord.company}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">상품명</span><strong>{detailRecord.workType || '단체형IPTV'} {getProductSubBadge(detailRecord) ? `(${getProductSubBadge(detailRecord)})` : ''}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">등록 직원</span><strong className="text-indigo-700">{detailRecord.staffName}</strong></div>
-                    <div className="col-span-2"><span className="text-slate-400 block text-xs">공사담당자</span><strong>{getWorkersList(detailRecord).length > 0 ? getWorkersList(detailRecord).join(', ') : '미지정'}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">유치점 / 유치자</span><strong>{detailRecord.branch || '-'} / {detailRecord.manager || '-'}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">연락처</span><strong className="font-mono">{isMasked ? maskPhone(detailRecord.contact) : detailRecord.contact}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">가입번호</span><strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(detailRecord.subNumber) : detailRecord.subNumber}</strong></div>
-                    <div><span className="text-slate-400 block text-xs">개통예정일 / 상태</span><strong>{detailRecord.scheduledDate || '-'} · {detailRecord.remarks}</strong></div>
+                    <div><span className="text-slate-400 block">가입번호</span><strong className="font-mono text-blue-700">{isMasked ? maskSubNumber(detailRecord.subNumber) : (detailRecord.subNumber || '-')}</strong></div>
+                    <div><span className="text-slate-400 block">개통예정일</span><strong className="font-mono">{detailRecord.scheduledDate || '-'}</strong></div>
+                    <div><span className="text-slate-400 block">유치점 / 유치자</span><strong>{detailRecord.branch || '-'} / {detailRecord.manager || '-'}</strong></div>
+                    <div><span className="text-slate-400 block">연락처</span><strong className="font-mono">{isMasked ? maskPhone(detailRecord.contact) : (detailRecord.contact || '-')}</strong></div>
+                    <div><span className="text-slate-400 block">등록자</span><strong>{detailRecord.staffName || '-'}</strong></div>
+                    <div><span className="text-slate-400 block">진행상태</span><strong className="text-[#07245E]">{detailRecord.remarks || '개통예정'}</strong></div>
+                    <div className="col-span-2"><span className="text-slate-400 block">공사담당자</span><strong>{getWorkersList(detailRecord).length > 0 ? getWorkersList(detailRecord).join(', ') : '미지정'}</strong></div>
+                    <div className="col-span-2"><span className="text-slate-400 block">설치 주소</span><strong>{isMasked ? maskAddress(detailRecord.address) : (detailRecord.address || '-')}</strong></div>
                     <div>
-                      <span className="text-slate-400 block text-xs">회선수</span>
+                      <span className="text-slate-400 block">회선수</span>
                       <strong>
                         {getDisplayLines(detailRecord)}회선
-                        {getDifficultLines(detailRecord) > 0 ? ` (난개통 ${getDifficultLines(detailRecord)}회선)` : ''}
+                        {getDifficultLines(detailRecord) > 0 ? ` (난개통: ${getDifficultLines(detailRecord)}회선)` : ''}
                       </strong>
                     </div>
                     {isAdmin && (
-                      <div>
-                        <span className="text-slate-400 block text-xs">정산금액</span>
-                        <strong className="font-mono text-[#07245E]">{getRecordTotalPrice(detailRecord).toLocaleString()}원</strong>
-                      </div>
-                    )}
-                    <div className="col-span-2">
-                      <span className="text-slate-400 block text-xs">설치 주소</span>
-                      <strong className="break-words">{isMasked ? maskAddress(detailRecord.address) : (detailRecord.address || '-')}</strong>
-                    </div>
-                    {detailRecord.extraNote && (
-                      <div className="col-span-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-amber-900">
-                        <span className="text-xs font-extrabold block mb-0.5">특이사항</span>
-                        <span className="whitespace-pre-line">{detailRecord.extraNote}</span>
-                      </div>
+                      <div><span className="text-slate-400 block">정산금액</span><strong className="font-mono text-[#07245E]">{getRecordTotalPrice(detailRecord).toLocaleString()}원</strong></div>
                     )}
                   </div>
-                  <div className="flex items-center justify-between pt-2">
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
+                    <span className="font-extrabold text-amber-900 block mb-1">특이사항 (현장 메모)</span>
+                    <p className="text-slate-700 whitespace-pre-line">{detailRecord.extraNote || '작성된 특이사항이 없습니다.'}</p>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => handleCopyRecord(detailRecord)} className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold inline-flex items-center gap-1">
+                      <Icons.Copy className="w-3.5 h-3.5" /> 정보 복사
+                    </button>
                     <button
                       type="button"
-                      onClick={() => handleCopyRecord(detailRecord)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200"
+                      onClick={() => {
+                        const target = detailRecord;
+                        setDetailRecord(null);
+                        handleOpenModal(target);
+                      }}
+                      className="px-4 py-2 bg-[#07245E] text-white rounded-xl font-bold"
                     >
-                      <Icons.Copy className="w-3.5 h-3.5" /> 일정 복사
+                      수정하기
                     </button>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = detailRecord;
-                          setDetailRecord(null);
-                          handleOpenModal(target);
-                        }}
-                        className="px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#07245E] text-xs font-extrabold border border-blue-200"
-                      >
-                        수정하기
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDetailRecord(null)}
-                        className="px-4 py-2 rounded-xl bg-[#07245E] text-white text-xs font-extrabold"
-                      >
-                        닫기
-                      </button>
-                    </div>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 신규 내역 등록 / 수정 모달 (모바일 전체화면 바텀시트 + 상/하단 고정 스크롤 최적화) */}
+          {/* 신규 내역 등록 / 수정 모달 (모바일 바텀시트 + 상/하단 고정 스크롤 최적화) */}
           {isModalOpen && (
             <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
               <div className="bg-white w-full sm:max-w-2xl h-[94dvh] sm:h-auto sm:max-h-[90dvh] rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-                {/* 상단 고정 헤더 */}
                 <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#07245E] text-white flex justify-between items-center shrink-0">
                   <div>
                     <h2 className="text-base font-extrabold">{editingId ? '구내공사 내역 수정' : '신규 구내공사 내역 등록'}</h2>
@@ -2791,7 +2696,6 @@
                   </button>
                 </div>
 
-                {/* 본문 스크롤 폼 + 하단 고정 저장/취소 바 */}
                 <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs pb-2">
@@ -3122,7 +3026,7 @@
                     </div>
                   </div>
 
-                  {/* 하단 고정 액션 바 (모바일에서도 항상 보임) */}
+                  {/* 하단 고정 액션 바 */}
                   <div
                     className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0"
                     style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
@@ -3173,17 +3077,16 @@
                         onClick={() => {
                           releaseEditLock(editLockAlert.recordId, true);
                           setEditLockAlert(null);
+                          showToast('관리자 권한으로 편집 잠금을 강제 해제했습니다.');
                         }}
-                        className="px-3 py-2 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl"
+                        className="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-extrabold"
                       >
                         관리자 강제 잠금 해제
                       </button>
-                    ) : <span />}
-                    <button
-                      type="button"
-                      onClick={() => setEditLockAlert(null)}
-                      className="px-5 py-2.5 bg-[#07245E] hover:bg-[#0a307a] text-white text-xs sm:text-sm font-extrabold rounded-xl shadow-sm"
-                    >
+                    ) : (
+                      <span />
+                    )}
+                    <button type="button" onClick={() => setEditLockAlert(null)} className="px-5 py-2 rounded-xl bg-[#07245E] text-white text-xs font-extrabold">
                       확인
                     </button>
                   </div>
@@ -3198,7 +3101,7 @@
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden border border-slate-200">
                 <div className="px-6 py-4 bg-red-600 text-white flex justify-between items-center">
                   <h3 className="text-base font-bold flex items-center gap-2"><Icons.Lock className="w-5 h-5" /> 리스트 삭제 암호 확인</h3>
-                  <button onClick={() => setDeleteConfirmId(null)}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setDeleteConfirmId(null)}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <form onSubmit={handleDelete} className="p-6">
                   <p className="text-xs sm:text-sm text-slate-600 mb-4 leading-relaxed">삭제하시려면 <strong>비밀번호</strong>를 입력해주세요. 삭제 후 순번(No.)은 자동 재정렬되며 로그에 기록됩니다.</p>
@@ -3219,7 +3122,7 @@
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden border border-slate-200">
                 <div className="px-6 py-4 bg-red-600 text-white flex justify-between items-center">
                   <h3 className="text-base font-bold flex items-center gap-2"><Icons.Lock className="w-5 h-5" /> 선택({selectedIds.length}건) 일괄 삭제</h3>
-                  <button onClick={() => setBulkDeleteConfirmOpen(false)}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setBulkDeleteConfirmOpen(false)}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <form onSubmit={handleBulkDelete} className="p-6">
                   <p className="text-xs sm:text-sm text-slate-600 mb-4">선택한 {selectedIds.length}건을 일괄 삭제하려면 비밀번호를 입력해주세요.</p>
@@ -3243,12 +3146,12 @@
                     <Icons.History className="w-5 h-5 text-[#F4BE17]" />
                     <h3 className="text-base font-bold">사용자 작업 로그기록</h3>
                   </div>
-                  <button onClick={() => setIsAuditModalOpen(false)}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setIsAuditModalOpen(false)}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     {['ALL', '등록', '수정', '삭제', '공지', '회원관리'].map(t => (
-                      <button key={t} onClick={() => setAuditFilterType(t)} className={`px-3 py-1 rounded-lg text-xs font-bold ${auditFilterType === t ? 'bg-[#07245E] text-white' : 'bg-white border text-slate-600'}`}>
+                      <button key={t} type="button" onClick={() => setAuditFilterType(t)} className={`px-3 py-1 rounded-lg text-xs font-bold ${auditFilterType === t ? 'bg-[#07245E] text-white' : 'bg-white border text-slate-600'}`}>
                         {t === 'ALL' ? '전체' : t}
                       </button>
                     ))}
@@ -3302,7 +3205,7 @@
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" onClick={() => setNewMemberFormOpen(!newMemberFormOpen)} className="px-3 py-1 bg-[#F4BE17] text-[#07245E] rounded-lg text-xs font-extrabold">+ 직원 직접 등록</button>
-                    <button onClick={() => setIsMemberModalOpen(false)}><Icons.X className="w-5 h-5" /></button>
+                    <button type="button" onClick={() => setIsMemberModalOpen(false)}><Icons.X className="w-5 h-5" /></button>
                   </div>
                 </div>
                 <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
@@ -3377,11 +3280,11 @@
                           <td className="p-3 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               {m.status !== 'approved' && (
-                                <button onClick={() => handleMemberStatusUpdate(m.id, 'approved', 'member')} className="px-2 py-1 bg-[#07245E] text-white rounded text-xs font-bold">승인</button>
+                                <button type="button" onClick={() => handleMemberStatusUpdate(m.id, 'approved', 'member')} className="px-2 py-1 bg-[#07245E] text-white rounded text-xs font-bold">승인</button>
                               )}
-                              <button onClick={() => setEditingMember({ ...m })} className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-bold">정보수정</button>
+                              <button type="button" onClick={() => setEditingMember({ ...m })} className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-bold">정보수정</button>
                               {m.username !== 'ent2103' && (
-                                <button onClick={() => handleDeleteMember(m.id)} className="p-1 text-red-500 hover:bg-red-50 rounded"><Icons.Trash2 className="w-4 h-4" /></button>
+                                <button type="button" onClick={() => handleDeleteMember(m.id)} className="p-1 text-red-500 hover:bg-red-50 rounded"><Icons.Trash2 className="w-4 h-4" /></button>
                               )}
                             </div>
                           </td>
@@ -3400,7 +3303,7 @@
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200">
                 <div className="px-6 py-4 bg-[#07245E] text-white flex justify-between items-center">
                   <h3 className="text-base font-bold">{editingNotice ? '공지사항 수정' : '새 공지사항 등록'}</h3>
-                  <button onClick={() => setIsNoticeModalOpen(false)}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setIsNoticeModalOpen(false)}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <form onSubmit={handleSaveNotice} className="p-6 space-y-4">
                   <div><label className="block text-xs font-bold text-slate-700 mb-1">제목</label><input type="text" required value={noticeForm.title} onChange={e => setNoticeForm({ ...noticeForm, title: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-xl" /></div>
@@ -3421,13 +3324,13 @@
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200">
                 <div className="px-6 py-4 bg-[#07245E] text-white flex justify-between items-center">
                   <h3 className="text-base font-bold">{viewingNotice.title}</h3>
-                  <button onClick={() => setViewingNotice(null)}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setViewingNotice(null)}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <div className="p-6 space-y-4">
                   <div className="text-xs text-slate-400">작성자: {viewingNotice.author} · 등록일: {viewingNotice.createdAt}</div>
                   <div className="text-sm text-slate-800 whitespace-pre-line leading-relaxed bg-slate-50 p-4 rounded-xl border">{viewingNotice.content}</div>
                   <div className="flex justify-end">
-                    <button onClick={() => setViewingNotice(null)} className="px-4 py-2 bg-[#07245E] text-white rounded-xl text-xs font-bold">닫기</button>
+                    <button type="button" onClick={() => setViewingNotice(null)} className="px-4 py-2 bg-[#07245E] text-white rounded-xl text-xs font-bold">닫기</button>
                   </div>
                 </div>
               </div>
@@ -3443,7 +3346,7 @@
                     <h3 className="text-base font-bold">[{activeAttachmentRecord.customer}] 첨부파일 관리</h3>
                     <p className="text-[11px] text-blue-200">총 {(activeAttachmentRecord.attachments || []).length}개 · 미리보기 및 삭제 가능</p>
                   </div>
-                  <button onClick={() => { setAttachmentModalRecordId(null); setDeletingAttachmentId(null); }}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => { setAttachmentModalRecordId(null); setDeletingAttachmentId(null); }}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <div className="p-6 space-y-4">
                   <label className="cursor-pointer block p-4 border-2 border-dashed border-blue-300 hover:bg-blue-50 transition-colors rounded-xl bg-blue-50/40 text-center text-xs font-bold text-[#07245E]">
@@ -3509,7 +3412,7 @@
                     <a href={previewAttachment.dataUrl} download={previewAttachment.name} className="px-3 py-1.5 bg-[#F4BE17] text-[#07245E] rounded-lg text-xs font-extrabold inline-flex items-center gap-1">
                       <Icons.Download className="w-3.5 h-3.5" /> 다운로드
                     </a>
-                    <button onClick={() => setPreviewAttachment(null)} className="p-1 text-blue-200 hover:text-white"><Icons.X className="w-5 h-5" /></button>
+                    <button type="button" onClick={() => setPreviewAttachment(null)} className="p-1 text-blue-200 hover:text-white"><Icons.X className="w-5 h-5" /></button>
                   </div>
                 </div>
                 <div className="p-4 bg-slate-100 flex items-center justify-center min-h-[300px] max-h-[78vh] overflow-auto">
@@ -3538,7 +3441,7 @@
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden border border-slate-200">
                 <div className="px-6 py-4 bg-[#07245E] text-white flex justify-between items-center">
                   <h3 className="text-base font-bold">보안 인증 (마스킹 해제)</h3>
-                  <button onClick={() => setShowPasswordModal(false)}><Icons.X className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setShowPasswordModal(false)}><Icons.X className="w-5 h-5" /></button>
                 </div>
                 <form
                   onSubmit={(e) => {
@@ -3563,7 +3466,7 @@
             </div>
           )}
 
-          {/* 클립보드 복사 토스트 알림 */}
+          {/* 토스트 알림 */}
           {copyToast && (
             <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl bg-[#07245E] text-white text-xs sm:text-sm font-bold shadow-2xl border border-[#F4BE17]/60 flex items-center gap-2 whitespace-nowrap">
               <Icons.Check className="w-4 h-4 text-[#F4BE17]" />
