@@ -120,38 +120,8 @@
     const BASE_UNIT_PRICE = 35000;
     const DIFFICULT_EXTRA_PRICE = 10000;
 
-    // 초기 샘플 데이터 (강서K병원 1건)
-    const INITIAL_DATA = [
-      {
-        id: 'rec_1',
-        seq: 1,
-        agencyName: '(주)이앤티',
-        company: '(주)이앤티',
-        workType: '단체형IPTV',
-        staffName: '박국용',
-        workers: ['박국용'],
-        subNumber: '500-2404-1001',
-        unitPrice: 35000,
-        customAmount: '',
-        cctvLocation: '',
-        serviceAction: '',
-        isDifficult: false,
-        difficultLines: 0,
-        branch: '디컴스',
-        manager: '이대운',
-        contact: '010-6776-5602',
-        customer: '강서K병원',
-        address: '서울 강서구 화곡동 377-8',
-        internetLines: 0,
-        iptvLines: 19,
-        phoneLines: 0,
-        lines: 19,
-        scheduledDate: '2024-04-24',
-        remarks: '정산완료',
-        extraNote: '',
-        attachments: []
-      }
-    ];
+    // 초기 데이터 (샘플 데이터 없음)
+    const INITIAL_DATA = [];
 
     // 최고관리자 초기 계정
     const INITIAL_MEMBERS = [
@@ -224,42 +194,58 @@
       attachments: []
     };
 
-    function App() {
-      // 메인 상태
-      const [records, setRecords] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_RECORDS);
-          if (saved) return JSON.parse(saved);
-        } catch (e) {}
-        return INITIAL_DATA;
-      });
+    // 초기 샘플 데이터 제외 필터
+    const isNotInitialSample = (r) =>
+      !(r && r.id === 'rec_1' && r.customer === '강서K병원' && r.subNumber === '500-2404-1001');
 
-      const [members, setMembers] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_MEMBERS);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    // 이전 버전(v1~v6 등) 브라우저 저장소 데이터 자동 탐색 및 복구 헬퍼
+    const loadArrayWithLegacyRecovery = (primaryKey, legacyPrefix, fallback, filterFn = null) => {
+      try {
+        const primaryRaw = localStorage.getItem(primaryKey);
+        if (primaryRaw) {
+          const parsed = JSON.parse(primaryRaw);
+          if (Array.isArray(parsed)) {
+            const filtered = filterFn ? parsed.filter(filterFn) : parsed;
+            if (filtered.length > 0) return filtered;
           }
-        } catch (e) {}
-        return INITIAL_MEMBERS;
-      });
+        }
+        // 현재 키가 비어 있으면 같은 브라우저의 이전 버전 키에서 가장 데이터가 많은 항목 자동 복구
+        let bestList = null;
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key || key === primaryKey || !key.startsWith(legacyPrefix)) continue;
+          try {
+            const parsed = JSON.parse(localStorage.getItem(key));
+            if (Array.isArray(parsed)) {
+              const filtered = filterFn ? parsed.filter(filterFn) : parsed;
+              if (filtered.length > 0 && (!bestList || filtered.length > bestList.length)) {
+                bestList = filtered;
+              }
+            }
+          } catch (err) {}
+        }
+        if (bestList && bestList.length > 0) return bestList;
+      } catch (e) {}
+      return fallback;
+    };
 
-      const [notices, setNotices] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_NOTICES);
-          if (saved) return JSON.parse(saved);
-        } catch (e) {}
-        return INITIAL_NOTICES;
-      });
+    function App() {
+      // 메인 상태 (이전 버전 저장 데이터 자동 복구 + 초기 샘플 데이터 자동 제외)
+      const [records, setRecords] = useState(() =>
+        loadArrayWithLegacyRecovery(STORAGE_KEY_RECORDS, 'ent_iptv_records', INITIAL_DATA, isNotInitialSample)
+      );
 
-      const [auditLogs, setAuditLogs] = useState(() => {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_AUDIT_LOGS);
-          if (saved) return JSON.parse(saved);
-        } catch (e) {}
-        return [];
-      });
+      const [members, setMembers] = useState(() =>
+        loadArrayWithLegacyRecovery(STORAGE_KEY_MEMBERS, 'ent_iptv_members', INITIAL_MEMBERS)
+      );
+
+      const [notices, setNotices] = useState(() =>
+        loadArrayWithLegacyRecovery(STORAGE_KEY_NOTICES, 'ent_iptv_notices', INITIAL_NOTICES)
+      );
+
+      const [auditLogs, setAuditLogs] = useState(() =>
+        loadArrayWithLegacyRecovery(STORAGE_KEY_AUDIT_LOGS, 'ent_iptv_audit_logs', [])
+      );
 
       const [agencyOptions, setAgencyOptions] = useState(() => {
         try {
@@ -475,11 +461,21 @@
       };
 
       // 실시간 클라우드 동기화 (MQTT over WSS)
-      const broadcastCloudState = (nextRecords, nextMembers, nextNotices, nextLogs, nextAgencies = agencyOptions, nextCompanies = companyOptions, nextProducts = productOptions) => {
+      const broadcastCloudState = (
+        nextRecords,
+        nextMembers,
+        nextNotices,
+        nextLogs,
+        nextAgencies = agencyOptions,
+        nextCompanies = companyOptions,
+        nextProducts = productOptions,
+        allowEmptyRecords = false
+      ) => {
         if (mqttClientRef.current && mqttClientRef.current.connected) {
           try {
             const payload = JSON.stringify({
               records: nextRecords,
+              allowEmptyRecords,
               members: nextMembers,
               notices: nextNotices,
               auditLogs: nextLogs,
@@ -554,9 +550,15 @@
                   return Array.from(map.values());
                 });
               }
-              if (Array.isArray(data.records)) setRecords(data.records);
-              if (Array.isArray(data.notices)) setNotices(data.notices);
-              if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
+              if (Array.isArray(data.records)) {
+                const cleaned = data.records.filter(isNotInitialSample);
+                // 빈 배열이 기존 로컬 등록 데이터를 실수로 덮어쓰지 않도록 보호
+                if (cleaned.length > 0 || data.allowEmptyRecords) {
+                  setRecords(cleaned);
+                }
+              }
+              if (Array.isArray(data.notices) && data.notices.length > 0) setNotices(data.notices);
+              if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) setAuditLogs(data.auditLogs);
               if (Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0) setAgencyOptions(data.agencyOptions);
               if (Array.isArray(data.companyOptions) && data.companyOptions.length > 0) setCompanyOptions(data.companyOptions);
               if (Array.isArray(data.productOptions) && data.productOptions.length > 0) setProductOptions(data.productOptions);
@@ -1275,7 +1277,7 @@
         const nextLogs = addAuditLog('삭제', target?.customer || '고객', `단건 삭제 완료 (가입번호: ${target?.subNumber || '-'})`);
         setRecords(nextRecords);
         setSelectedIds(prev => prev.filter(id => id !== deleteConfirmId));
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
+        broadcastCloudState(nextRecords, members, notices, nextLogs, agencyOptions, companyOptions, productOptions, nextRecords.length === 0);
         setDeleteConfirmId(null);
         setDeletePasswordInput('');
         setDeletePasswordError('');
@@ -1294,7 +1296,7 @@
         const nextLogs = addAuditLog('삭제', `${selectedIds.length}건 일괄삭제`, `다중 선택 일괄 삭제 완료 (대상: ${deletedNames})`);
         setRecords(nextRecords);
         setSelectedIds([]);
-        broadcastCloudState(nextRecords, members, notices, nextLogs);
+        broadcastCloudState(nextRecords, members, notices, nextLogs, agencyOptions, companyOptions, productOptions, nextRecords.length === 0);
         setBulkDeleteConfirmOpen(false);
         setDeletePasswordInput('');
         setDeletePasswordError('');
@@ -1601,6 +1603,70 @@
         document.body.removeChild(link);
       };
 
+      // 전체 데이터 JSON 백업 내보내기 (PC ↔ 모바일 이동/보관용)
+      const handleExportBackupJSON = () => {
+        try {
+          const backupPayload = {
+            version: 'v7',
+            exportedAt: new Date().toISOString(),
+            records,
+            members,
+            notices,
+            auditLogs,
+            agencyOptions,
+            companyOptions,
+            productOptions
+          };
+          const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json;charset=utf-8;' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.setAttribute('download', `이앤티_데이터백업_${new Date().toISOString().slice(0, 10)}.json`);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setCopyToast(`전체 데이터(${records.length}건) 백업 파일이 저장되었습니다.`);
+          if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+          copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 2500);
+        } catch (e) {
+          setCopyToast('백업 파일 생성 중 오류가 발생했습니다.');
+        }
+      };
+
+      // JSON 백업 파일 불러오기(복원)
+      const handleImportBackupJSON = (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            const nextRecords = Array.isArray(data.records) ? data.records.filter(isNotInitialSample) : records;
+            const nextMembers = Array.isArray(data.members) && data.members.length > 0 ? data.members : members;
+            const nextNotices = Array.isArray(data.notices) ? data.notices : notices;
+            const nextLogs = Array.isArray(data.auditLogs) ? data.auditLogs : auditLogs;
+            const nextAgencies = Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0 ? data.agencyOptions : agencyOptions;
+            const nextCompanies = Array.isArray(data.companyOptions) && data.companyOptions.length > 0 ? data.companyOptions : companyOptions;
+            const nextProducts = Array.isArray(data.productOptions) && data.productOptions.length > 0 ? data.productOptions : productOptions;
+
+            setRecords(nextRecords);
+            setMembers(nextMembers);
+            setNotices(nextNotices);
+            setAuditLogs(nextLogs);
+            setAgencyOptions(nextAgencies);
+            setCompanyOptions(nextCompanies);
+            setProductOptions(nextProducts);
+            broadcastCloudState(nextRecords, nextMembers, nextNotices, nextLogs, nextAgencies, nextCompanies, nextProducts);
+
+            setCopyToast(`백업 파일에서 ${nextRecords.length}건의 데이터를 복원했습니다.`);
+            if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+            copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 3000);
+          } catch (err) {
+            setCopyToast('올바른 백업 파일(.json)이 아닙니다.');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      };
       // ================= 로그인 화면 =================
       if (!activeMember) {
         return (
@@ -2021,6 +2087,13 @@
                     <button type="button" onClick={handleExportCSV} className="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
                       <Icons.Download className="w-3.5 h-3.5" /> 엑셀
                     </button>
+                    <button type="button" onClick={handleExportBackupJSON} title="전체 데이터 백업 파일 저장" className="flex items-center gap-1 px-2.5 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">
+                      백업
+                    </button>
+                    <label title="백업 파일(.json) 불러오기" className="cursor-pointer flex items-center gap-1 px-2.5 py-2 text-xs font-bold rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200">
+                      복원
+                      <input type="file" accept=".json,application/json" onChange={handleImportBackupJSON} className="hidden" />
+                    </label>
                     <button type="button" onClick={() => handleOpenModal()} className="hidden sm:flex items-center gap-1.5 bg-[#07245E] hover:bg-[#0a307a] text-white px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm">
                       <Icons.Plus className="w-4 h-4" /> 신규 내역 등록
                     </button>
