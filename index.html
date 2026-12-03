@@ -228,7 +228,26 @@
       const [agencyOptions, setAgencyOptions] = useState(DEFAULT_AGENCY_LIST);
       const [companyOptions, setCompanyOptions] = useState(DEFAULT_COMPANY_LIST);
       const [productOptions, setProductOptions] = useState(DEFAULT_PRODUCT_LIST);
-      const [currentMember, setCurrentMember] = useState(null);
+      const SESSION_STORAGE_KEY = 'ent_iptv_login_session_v1';
+      const [currentMember, setCurrentMember] = useState(() => {
+        try {
+          const saved = localStorage.getItem(SESSION_STORAGE_KEY);
+          return saved ? JSON.parse(saved) : null;
+        } catch (e) {
+          return null;
+        }
+      });
+
+      const persistLoginSession = (memberObj) => {
+        setCurrentMember(memberObj);
+        try {
+          if (memberObj) {
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(memberObj));
+          } else {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+          }
+        } catch (e) {}
+      };
 
       const [authTab, setAuthTab] = useState('LOGIN');
       const [loginForm, setLoginForm] = useState({ username: '', password: '' });
@@ -264,7 +283,9 @@
       const [workerFilter, setWorkerFilter] = useState('ALL');
       const [monthFilter, setMonthFilter] = useState('ALL');
       const [dateFilter, setDateFilter] = useState('');
-      const [sortConfig, setSortConfig] = useState({ key: '', direction: 'asc' });
+      const [sortConfig, setSortConfig] = useState({ key: 'seq', direction: 'asc' });
+      const [currentPage, setCurrentPage] = useState(1);
+      const ITEMS_PER_PAGE = 20;
 
       const [isModalOpen, setIsModalOpen] = useState(false);
       const [formData, setFormData] = useState(DEFAULT_FORM);
@@ -910,7 +931,13 @@
       }, [dashboardScopedRecords]);
 
       const filteredRecords = useMemo(() => {
-        const list = accessibleRecords.filter(r => {
+        const baseSorted = [...accessibleRecords].sort((a, b) => {
+          const seqDiff = (Number(a.seq) || 999999) - (Number(b.seq) || 999999);
+          if (seqDiff !== 0) return seqDiff;
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+
+        const list = baseSorted.filter(r => {
           const rem = (r.remarks || '').trim();
           if (statusFilter !== 'ALL' && rem !== statusFilter) return false;
           if (agencyFilter !== 'ALL' && (r.agencyName || '(주)이앤티').trim() !== agencyFilter) return false;
@@ -949,6 +976,7 @@
         return [...list].sort((a, b) => {
           let valA, valB;
           switch (sortConfig.key) {
+            case 'seq': valA = Number(a.seq) || 999999; valB = Number(b.seq) || 999999; return (valA - valB) * dir;
             case 'lines': valA = getDisplayLines(a); valB = getDisplayLines(b); return (valA - valB) * dir;
             case 'totalPrice': valA = getRecordTotalPrice(a); valB = getRecordTotalPrice(b); return (valA - valB) * dir;
             case 'workers': valA = getWorkersList(a).join(','); valB = getWorkersList(b).join(','); return valA.localeCompare(valB, 'ko') * dir;
@@ -960,13 +988,28 @@
         });
       }, [accessibleRecords, statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, searchQuery, sortConfig, isAdmin]);
 
+      const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+      const safeCurrentPage = Math.min(currentPage, totalPages);
+      const paginatedRecords = useMemo(() => {
+        const start = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+        return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
+      }, [filteredRecords, safeCurrentPage]);
+
+      useEffect(() => {
+        setCurrentPage(1);
+      }, [statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, searchQuery]);
+
+      useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+      }, [currentPage, totalPages]);
+
       const pendingMembers = useMemo(() => members.filter(m => m.status === 'pending'), [members]);
 
       const handleSort = (key) => {
         setSortConfig(prev => {
           if (prev.key !== key) return { key, direction: 'asc' };
           if (prev.direction === 'asc') return { key, direction: 'desc' };
-          return { key: '', direction: 'asc' };
+          return { key: 'seq', direction: 'asc' };
         });
       };
 
@@ -978,7 +1021,7 @@
       const handleDashboardStatusClick = (stKey) => {
         if (stKey === 'ALL') {
           setStatusFilter('ALL');
-          setSortConfig({ key: '', direction: 'asc' });
+          setSortConfig({ key: 'seq', direction: 'asc' });
           return;
         }
         if (statusFilter === stKey) {
@@ -1000,7 +1043,7 @@
 
         if (uid === 'ent2103' && pw === 'ronaldono9!@') {
           const adminUser = members.find(m => m.username === 'ent2103') || INITIAL_MEMBERS[0];
-          setCurrentMember(adminUser);
+          persistLoginSession(adminUser);
           return;
         }
 
@@ -1021,7 +1064,7 @@
           setAuthNotice({ type: 'error', message: '회원가입이 반려된 계정입니다. 관리자에게 문의해주세요.' });
           return;
         }
-        setCurrentMember(matched);
+        persistLoginSession(matched);
       };
 
       const handleSignupSubmit = async (e) => {
@@ -1791,7 +1834,8 @@
         setWorkerFilter('ALL');
         setMonthFilter('ALL');
         setDateFilter('');
-        setSortConfig({ key: '', direction: 'asc' });
+        setSortConfig({ key: 'seq', direction: 'asc' });
+        setCurrentPage(1);
       };
 
       // ================= 로그인 화면 =================
@@ -1821,7 +1865,7 @@
                     <p className="text-blue-100/80 leading-relaxed">
                       - 관리자 이상은 전체 공사업체 통합 조회가 가능합니다.<br />
                       - 일반회원은 본인 소속 공사업체 내역만 안전하게 조회됩니다.<br />
-                      - <strong>Firebase 클라우드 DB</strong>로 PC·모바일 데이터가 실시간 영구 동기화됩니다.
+                      - 로그인 후 <strong>새로고침(F5)</strong> 시에도 로그인 상태가 유지됩니다.
                     </p>
                     <div className="pt-2 flex items-center gap-1.5 text-[11px] font-bold">
                       <span className={`inline-block w-2 h-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
@@ -2017,7 +2061,7 @@
                     if (editingId) releaseEditLock(editingId);
                     setIsModalOpen(false);
                     setEditingId(null);
-                    setCurrentMember(null);
+                    persistLoginSession(null);
                   }}
                   className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 text-xs font-bold inline-flex items-center gap-1"
                 >
@@ -2492,12 +2536,13 @@
 
             {/* 모바일 최적화 카드 리스트 뷰 */}
             <section className={`${viewMode === 'CARD' ? 'block' : (viewMode === 'TABLE' || viewMode === 'CALENDAR') ? 'hidden' : 'block lg:hidden'} space-y-3`}>
-              {filteredRecords.length === 0 ? (
+              {paginatedRecords.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
                   등록된 구내공사 내역이 없습니다. 우측 하단 <strong>[+]</strong> 버튼으로 신규 등록해주세요.
                 </div>
               ) : (
-                filteredRecords.map((rec, idx) => {
+                paginatedRecords.map((rec, idx) => {
+                  const rowNo = (safeCurrentPage - 1) * ITEMS_PER_PAGE + idx + 1;
                   const otherLock = getOtherActiveLock(rec.id);
                   const diffCnt = getDifficultLines(rec);
                   const subBadge = getProductSubBadge(rec);
@@ -2507,7 +2552,7 @@
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                            <span className="text-[11px] font-extrabold text-slate-400">#{idx + 1}</span>
+                            <span className="text-[11px] font-extrabold text-slate-400">#{rowNo}</span>
                             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-extrabold">{rec.agencyName || '(주)이앤티'}</span>
                             <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#07245E] text-[10px] font-extrabold">{rec.company || '-'}</span>
                             <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">
@@ -2643,7 +2688,7 @@
                     <th className="py-3 px-2.5 text-center w-9">
                       <input type="checkbox" checked={filteredRecords.length > 0 && selectedIds.length === filteredRecords.length} onChange={toggleSelectAll} />
                     </th>
-                    <th className="py-3 px-2 text-center whitespace-nowrap">No.</th>
+                    <th onClick={() => handleSort('seq')} className="py-3 px-2 text-center cursor-pointer hover:bg-slate-100 whitespace-nowrap">No.{renderSortIndicator('seq')}</th>
                     <th onClick={() => handleSort('agencyName')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">대리점명{renderSortIndicator('agencyName')}</th>
                     <th onClick={() => handleSort('company')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">공사업체{renderSortIndicator('company')}</th>
                     <th onClick={() => handleSort('workType')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">상품명{renderSortIndicator('workType')}</th>
@@ -2664,14 +2709,15 @@
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredRecords.length === 0 ? (
+                  {paginatedRecords.length === 0 ? (
                     <tr>
                       <td colSpan={isAdmin ? 17 : 16} className="py-12 text-center text-slate-400">
                         조회된 구내공사 내역이 없습니다. 우측 상단 <strong>[+ 신규 등록]</strong> 버튼으로 내역을 등록해주세요.
                       </td>
                     </tr>
                   ) : (
-                    filteredRecords.map((rec, idx) => {
+                    paginatedRecords.map((rec, idx) => {
+                      const rowNo = (safeCurrentPage - 1) * ITEMS_PER_PAGE + idx + 1;
                       const otherLock = getOtherActiveLock(rec.id);
                       const diffCnt = getDifficultLines(rec);
                       const subBadge = getProductSubBadge(rec);
@@ -2681,7 +2727,7 @@
                           <td className="py-2.5 px-2.5 text-center">
                             <input type="checkbox" checked={selectedIds.includes(rec.id)} onChange={() => toggleSelectOne(rec.id)} />
                           </td>
-                          <td className="py-2.5 px-2 text-center font-mono text-slate-500">{idx + 1}</td>
+                          <td className="py-2.5 px-2 text-center font-mono text-slate-500">{rowNo}</td>
                           <td className="py-2.5 px-2.5 font-bold text-slate-700 whitespace-nowrap">{rec.agencyName || '(주)이앤티'}</td>
                           <td className="py-2.5 px-2.5 font-bold text-[#07245E] whitespace-nowrap">{rec.company || '-'}</td>
                           <td className="py-2.5 px-2.5 whitespace-nowrap">
@@ -2802,6 +2848,77 @@
                 </tbody>
               </table>
             </section>
+
+            {/* 페이지네이션 컨트롤 (1페이지 20건 표시 · 이후 페이지 이동) */}
+            {viewMode !== 'CALENDAR' && filteredRecords.length > 0 && (
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
+                <div className="text-slate-600 font-bold">
+                  전체 <span className="text-[#07245E] font-extrabold">{filteredRecords.length}</span>건 중{' '}
+                  <span className="text-[#07245E] font-extrabold">{(safeCurrentPage - 1) * ITEMS_PER_PAGE + 1}</span> ~{' '}
+                  <span className="text-[#07245E] font-extrabold">{Math.min(safeCurrentPage * ITEMS_PER_PAGE, filteredRecords.length)}</span>번 표시
+                  <span className="ml-1.5 text-slate-400 font-normal">({safeCurrentPage} / {totalPages} 페이지)</span>
+                </div>
+                <div className="flex items-center gap-1 flex-wrap justify-center">
+                  <button
+                    type="button"
+                    disabled={safeCurrentPage <= 1}
+                    onClick={() => setCurrentPage(1)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    처음
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeCurrentPage <= 1}
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    이전
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter(p => p === 1 || p === totalPages || Math.abs(p - safeCurrentPage) <= 2)
+                    .reduce((acc, p, idx, arr) => {
+                      if (idx > 0 && p - arr[idx - 1] > 1) acc.push('...');
+                      acc.push(p);
+                      return acc;
+                    }, [])
+                    .map((item, idx) =>
+                      item === '...' ? (
+                        <span key={`dots_${idx}`} className="px-2 py-1 text-slate-400 font-bold">...</span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setCurrentPage(item)}
+                          className={`min-w-[32px] px-2.5 py-1.5 rounded-lg font-extrabold border transition-colors ${
+                            safeCurrentPage === item
+                              ? 'bg-[#07245E] text-white border-[#07245E] shadow-sm'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+                  <button
+                    type="button"
+                    disabled={safeCurrentPage >= totalPages}
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    다음
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeCurrentPage >= totalPages}
+                    onClick={() => setCurrentPage(totalPages)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    끝
+                  </button>
+                </div>
+              </section>
+            )}
           </main>
 
           {/* 모바일 플로팅 신규 등록 버튼 */}
