@@ -1669,6 +1669,106 @@
         reader.readAsText(file, 'utf-8');
       };
 
+      const handleMigrateLegacyLocalData = async () => {
+        try {
+          const foundRecordsMap = new Map();
+          const foundMembersMap = new Map();
+          const foundNoticesMap = new Map();
+
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key) continue;
+            const raw = localStorage.getItem(key);
+            if (!raw || raw.length < 10) continue;
+            try {
+              const parsed = JSON.parse(raw);
+              const candidateLists = [];
+              if (Array.isArray(parsed)) candidateLists.push(parsed);
+              if (parsed && typeof parsed === 'object') {
+                if (Array.isArray(parsed.records)) candidateLists.push(parsed.records);
+                if (Array.isArray(parsed.data)) candidateLists.push(parsed.data);
+                if (Array.isArray(parsed.items)) candidateLists.push(parsed.items);
+                if (Array.isArray(parsed.members)) {
+                  parsed.members.forEach(m => {
+                    if (m && m.username && m.username !== 'ent2103') foundMembersMap.set(m.username, m);
+                  });
+                }
+                if (Array.isArray(parsed.notices)) {
+                  parsed.notices.forEach(n => {
+                    if (n && n.title) foundNoticesMap.set(n.id || n.title, n);
+                  });
+                }
+              }
+
+              candidateLists.forEach(list => {
+                list.forEach(item => {
+                  if (item && typeof item === 'object' && item.customer && (item.subNumber || item.scheduledDate || item.address)) {
+                    if (!isNotInitialSample(item)) return;
+                    const dedupKey = `${String(item.customer).trim()}|${String(item.subNumber || '').trim()}|${String(item.scheduledDate || '').trim()}`;
+                    if (!foundRecordsMap.has(dedupKey)) {
+                      foundRecordsMap.set(dedupKey, item);
+                    }
+                  } else if (item && typeof item === 'object' && item.username && item.password && item.name && item.username !== 'ent2103') {
+                    foundMembersMap.set(item.username, item);
+                  }
+                });
+              });
+            } catch (parseErr) {}
+          }
+
+          if (foundRecordsMap.size === 0 && foundMembersMap.size === 0) {
+            showToast('이 브라우저에 남아있는 기존 데이터를 찾지 못했습니다. (백업 JSON/엑셀 파일을 확인해주세요)', 3800);
+            return;
+          }
+
+          const existingKeys = new Set(
+            records.map(r => `${String(r.customer || '').trim()}|${String(r.subNumber || '').trim()}|${String(r.scheduledDate || '').trim()}`)
+          );
+
+          let uploadedCount = 0;
+          let nextSeq = records.reduce((mx, r) => Math.max(mx, Number(r.seq) || 0), 0);
+          const newlyAdded = [];
+
+          for (const [k, rec] of foundRecordsMap.entries()) {
+            if (existingKeys.has(k)) continue;
+            nextSeq += 1;
+            const docId = rec.id && !records.some(r => r.id === rec.id)
+              ? rec.id
+              : ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+            const cleanRec = {
+              ...rec,
+              id: docId,
+              seq: Number(rec.seq) || nextSeq,
+              agencyName: rec.agencyName || '(주)이앤티',
+              company: rec.company || '(주)이앤티',
+              workType: rec.workType || '단체형IPTV',
+              updatedAt: Date.now()
+            };
+            newlyAdded.push(cleanRec);
+            await saveDocToCloud('records', docId, cleanRec);
+            uploadedCount += 1;
+          }
+
+          for (const mem of foundMembersMap.values()) {
+            if (!members.some(m => m.username === mem.username)) {
+              const memId = mem.id || ('mem_' + mem.username);
+              await saveDocToCloud('members', memId, { ...mem, id: memId });
+            }
+          }
+
+          if (newlyAdded.length > 0) {
+            setRecords(prev => [...prev, ...newlyAdded].sort((a, b) => (Number(a.seq) || 999999) - (Number(b.seq) || 999999)));
+            addAuditLog('등록', `기존데이터 ${uploadedCount}건 복구`, `브라우저 로컬 저장소에 남아있던 기존 데이터 ${uploadedCount}건을 클라우드 DB로 일괄 이관`);
+            showToast(`기존 브라우저 데이터 ${uploadedCount}건을 클라우드 DB로 완벽히 복구했습니다!`, 3500);
+          } else {
+            showToast(`발견된 ${foundRecordsMap.size}건은 이미 클라우드 DB에 모두 반영되어 있습니다.`, 3000);
+          }
+        } catch (err) {
+          console.error('Legacy migration error:', err);
+          showToast('기존 데이터 복구 중 오류가 발생했습니다.');
+        }
+      };
+
       const toggleSelectAll = () => {
         if (selectedIds.length === filteredRecords.length && filteredRecords.length > 0) {
           setSelectedIds([]);
@@ -2120,6 +2220,14 @@
                     복원
                     <input type="file" accept=".json,application/json" onChange={handleImportBackupJSON} className="hidden" />
                   </label>
+                  <button
+                    type="button"
+                    onClick={handleMigrateLegacyLocalData}
+                    className="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold shadow-sm"
+                    title="이 PC 브라우저에 남아있는 기존 24건 데이터를 찾아 클라우드 DB로 올립니다"
+                  >
+                    기존데이터 복구
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenModal(null)}
