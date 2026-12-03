@@ -611,6 +611,8 @@
       const isIptvProduct = (workType) => String(workType || '단체형IPTV').trim() === '단체형IPTV';
       const isCctvProduct = (workType) => String(workType || '').toUpperCase().includes('CCTV');
       const isWifiProduct = (workType) => String(workType || '').toUpperCase().includes('WIFI') || String(workType || '').includes('U+zone');
+      const isSmeProduct = (workType) => String(workType || '').toUpperCase().includes('SME') || String(workType || '').includes('랜공사');
+      const hasServiceActionProduct = (workType) => isCctvProduct(workType) || isWifiProduct(workType) || isSmeProduct(workType);
 
       const getDisplayLines = (r) => {
         if (isIptvProduct(r?.workType)) {
@@ -645,7 +647,7 @@
         if (isCctvProduct(r?.workType)) {
           if (r?.cctvLocation) parts.push(r.cctvLocation);
           if (r?.serviceAction) parts.push(r.serviceAction);
-        } else if (isWifiProduct(r?.workType)) {
+        } else if (isWifiProduct(r?.workType) || isSmeProduct(r?.workType)) {
           if (r?.serviceAction) parts.push(r.serviceAction);
         }
         return parts.join(' · ');
@@ -1243,7 +1245,7 @@
             unitPrice: u,
             customAmount: (u > 0 || d > 0) ? (l * u) + (d * DIFFICULT_EXTRA_PRICE) : '',
             cctvLocation: isCctvProduct(nextProduct) ? (prev.cctvLocation || '실내형') : '',
-            serviceAction: (isCctvProduct(nextProduct) || isWifiProduct(nextProduct)) ? (prev.serviceAction || '신규') : ''
+            serviceAction: hasServiceActionProduct(nextProduct) ? (prev.serviceAction || '신규') : ''
           };
         });
       };
@@ -1284,7 +1286,7 @@
           cctvIndoorMac: isCctvProduct(formData.workType) ? String(formData.cctvIndoorMac || '').trim() : '',
           cctvOutdoorModel: isCctvProduct(formData.workType) ? String(formData.cctvOutdoorModel || '').trim() : '',
           cctvOutdoorMac: isCctvProduct(formData.workType) ? String(formData.cctvOutdoorMac || '').trim() : '',
-          serviceAction: (isCctvProduct(formData.workType) || isWifiProduct(formData.workType)) ? (formData.serviceAction || '신규') : '',
+          serviceAction: hasServiceActionProduct(formData.workType) ? (formData.serviceAction || '신규') : '',
           createdBy: activeMember?.username || 'ent2103',
           updatedAt: Date.now()
         };
@@ -3266,7 +3268,7 @@
                           </div>
                         ) : (
                           <div className="space-y-3">
-                            {(isCctvProduct(formData.workType) || isWifiProduct(formData.workType)) && (
+                            {hasServiceActionProduct(formData.workType) && (
                               <div className="flex flex-wrap gap-3">
                                 {isCctvProduct(formData.workType) && (
                                   <div className="flex items-center gap-1.5">
