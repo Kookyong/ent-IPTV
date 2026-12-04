@@ -142,7 +142,7 @@
     const DEFAULT_PRODUCT_LIST = ['단체형IPTV', 'SME (랜공사)', 'CCTV', 'U+zone(Wifi)', 'DX솔루션'];
     const CCTV_LOCATION_LIST = ['실내형', '실외형'];
     const SERVICE_ACTION_LIST = ['신규', '변경', '해지'];
-    const REMARKS_STATUS_LIST = ['개통예정', '개통완료', '정산완료', '보류', '취소'];
+    const REMARKS_STATUS_LIST = ['개통대기', '신규청약', '개통예정', '개통완료', '정산완료', '보류', '취소'];
     const BASE_UNIT_PRICE = 35000;
     const DIFFICULT_EXTRA_PRICE = 10000;
 
@@ -667,6 +667,8 @@
         if (r === '정산완료') return 'bg-sky-100 text-sky-800 border-sky-300';
         if (r === '개통완료') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
         if (r === '개통예정') return 'bg-rose-100 text-rose-800 border-rose-300';
+        if (r === '개통대기') return 'bg-orange-100 text-orange-800 border-orange-300';
+        if (r === '신규청약') return 'bg-purple-100 text-purple-800 border-purple-300';
         if (r === '보류') return 'bg-amber-100 text-amber-800 border-amber-300';
         if (r === '취소') return 'bg-slate-200 text-slate-700 border-slate-400';
         return 'bg-slate-100 text-slate-700 border-slate-300';
@@ -931,6 +933,8 @@
           정산완료: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '정산완료')),
           개통완료: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '개통완료')),
           개통예정: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '개통예정')),
+          개통대기: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '개통대기')),
+          신규청약: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '신규청약')),
           보류: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '보류')),
           취소: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '취소'))
         };
@@ -2175,12 +2179,14 @@
                 </div>
               </section>
 
-              <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                 {[
                   { key: 'ALL', label: '전체 내역', bar: 'bg-[#07245E]', badge: 'text-[#07245E]', cardBg: 'bg-white' },
                   { key: '정산완료', label: '정산완료', bar: 'bg-sky-400', badge: 'text-sky-700', cardBg: 'bg-sky-50/70' },
                   { key: '개통완료', label: '개통완료', bar: 'bg-emerald-400', badge: 'text-emerald-700', cardBg: 'bg-emerald-50/70' },
                   { key: '개통예정', label: '개통예정', bar: 'bg-rose-400', badge: 'text-rose-700', cardBg: 'bg-rose-50/70' },
+                  { key: '개통대기', label: '개통대기', bar: 'bg-orange-400', badge: 'text-orange-700', cardBg: 'bg-orange-50/70' },
+                  { key: '신규청약', label: '신규청약', bar: 'bg-purple-400', badge: 'text-purple-700', cardBg: 'bg-purple-50/70' },
                   { key: '보류', label: '보류', bar: 'bg-amber-400', badge: 'text-amber-700', cardBg: 'bg-white' },
                   { key: '취소', label: '취소', bar: 'bg-slate-400', badge: 'text-slate-600', cardBg: 'bg-white' }
                 ].map(st => {
