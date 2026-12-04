@@ -979,6 +979,7 @@
             (r.subNumber && r.subNumber.toLowerCase().includes(q)) ||
             (r.address && r.address.toLowerCase().includes(q)) ||
             (r.scheduledDate && r.scheduledDate.toLowerCase().includes(q)) ||
+            (r.remarks && r.remarks.toLowerCase().includes(q)) ||
             (r.extraNote && r.extraNote.toLowerCase().includes(q))
           );
         });
@@ -1308,7 +1309,7 @@
           addAuditLog(
             '수정',
             payload.customer,
-            `내역 수정 (상품: ${payload.workType}, 회선: ${getDisplayLines(oldRec)}→${getDisplayLines(payload)}, 상태: ${oldRec?.remarks || '-'}→${payload.remarks})`
+            `내역 수정 (상품: ${payload.workType}, 회선: ${getDisplayLines(oldRec)}→${getDisplayLines(payload)}, 진행상태: ${oldRec?.remarks || '-'}→${payload.remarks})`
           );
         } else {
           setRecords(prev => [...prev, payload]);
@@ -1370,7 +1371,7 @@
         for (const r of targets) {
           await saveDocToCloud('records', r.id, { remarks: newStatus, updatedAt: Date.now() });
         }
-        addAuditLog('수정', `${selectedIds.length}건 일괄변경`, `선택 항목 상태를 [${newStatus}](으)로 일괄 변경`);
+        addAuditLog('수정', `${selectedIds.length}건 일괄변경`, `선택 항목 진행상태를 [${newStatus}](으)로 일괄 변경`);
         setSelectedIds([]);
       };
 
@@ -1434,7 +1435,7 @@
         }
         setRecords(prev => prev.map(r => r.id === record.id ? { ...r, remarks: newRemarks, updatedAt: Date.now() } : r));
         await saveDocToCloud('records', record.id, { remarks: newRemarks, updatedAt: Date.now() });
-        addAuditLog('수정', record.customer, `상태 변경: [${record.remarks}] → [${newRemarks}]`);
+        addAuditLog('수정', record.customer, `진행상태 변경: [${record.remarks}] → [${newRemarks}]`);
       };
 
       const handleSaveNotice = async (e) => {
@@ -1665,8 +1666,8 @@
 
       const handleExportCSV = () => {
         const headers = isAdmin
-          ? ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '정산금액', '개통예정일', '비고', '특이사항']
-          : ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '개통예정일', '비고', '특이사항'];
+          ? ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '정산금액', '개통예정일', '진행상태', '특이사항']
+          : ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '개통예정일', '진행상태', '특이사항'];
         const rows = filteredRecords.map((r, i) => {
           const base = [
             i + 1,
@@ -2291,7 +2292,7 @@
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="고객명, 연락처, 가입번호, 주소, 유치점, 담당자, 날짜(예: 2026-04) 통합 검색..."
+                    placeholder="고객명, 연락처, 가입번호, 주소, 유치점, 담당자, 진행상태, 날짜(예: 2026-04) 통합 검색..."
                     className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#07245E]"
                   />
                 </div>
@@ -2346,6 +2347,11 @@
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-[#07245E]">
+                  <option value="ALL">전체 진행상태</option>
+                  {REMARKS_STATUS_LIST.map(st => <option key={st} value={st}>{st}</option>)}
+                </select>
+
                 <select value={agencyFilter} onChange={e => setAgencyFilter(e.target.value)} className="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-700">
                   <option value="ALL">전체 대리점명</option>
                   {allAgencyOptions.map(a => <option key={a} value={a}>{a}</option>)}
@@ -2819,7 +2825,7 @@
                       <th onClick={() => handleSort('totalPrice')} className="py-3 px-2.5 text-right cursor-pointer hover:bg-slate-100 whitespace-nowrap">정산금액{renderSortIndicator('totalPrice')}</th>
                     )}
                     <th onClick={() => handleSort('scheduledDate')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">개통예정일{renderSortIndicator('scheduledDate')}</th>
-                    <th onClick={() => handleSort('remarks')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">비고{renderSortIndicator('remarks')}</th>
+                    <th onClick={() => handleSort('remarks')} className="py-3 px-2.5 cursor-pointer hover:bg-slate-100 whitespace-nowrap">진행상태{renderSortIndicator('remarks')}</th>
                     <th className="py-3 px-2.5 text-center whitespace-nowrap">첨부</th>
                     <th className="py-3 px-2.5 text-center whitespace-nowrap">관리</th>
                   </tr>
@@ -3539,7 +3545,7 @@
                       </div>
 
                       <div>
-                        <label className="font-bold text-slate-700 block mb-1">비고 (정산상태)</label>
+                        <label className="font-bold text-slate-700 block mb-1">진행상태</label>
                         <select value={formData.remarks} onChange={e => setFormData({ ...formData, remarks: e.target.value })} className="w-full px-3 py-2.5 sm:py-2 border border-slate-300 rounded-xl font-bold bg-white">
                           {REMARKS_STATUS_LIST.map(st => <option key={st} value={st}>{st}</option>)}
                         </select>
