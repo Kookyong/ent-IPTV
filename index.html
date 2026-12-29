@@ -845,9 +845,9 @@ function App() {
         const updatedDev = {
           ...d,
           status: isRetrieve ? '회수' : '출고/설치완료',
-          customer: isRetrieve ? '' : payload.customer,
-          subNumber: isRetrieve ? '' : payload.subNumber,
-          installedDate: isRetrieve ? '' : payload.scheduledDate,
+          customer: payload.customer || d.customer || '',
+          subNumber: payload.subNumber || d.subNumber || '',
+          installedDate: payload.scheduledDate || d.installedDate || '',
           history: [
             { timestamp: nowStr(), action: '고객연동', actor: activeMember?.name || '시스템', detail: `${action} 처리 (${payload.customer} / ${payload.subNumber || '-'})` },
             ...(d.history || [])
@@ -985,10 +985,25 @@ function App() {
   };
 
   const handleQuickDeviceStatusChange = async (dev, newStatus) => {
+    let nextCustomer = dev.customer || '';
+    let nextSubNumber = dev.subNumber || '';
+    let nextInstalledDate = dev.installedDate || '';
+    if (newStatus === '회수' && dev.macAddress) {
+      const norm = normalizeMac(dev.macAddress);
+      const matchedRec = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
+      if (matchedRec) {
+        nextCustomer = matchedRec.customer || nextCustomer;
+        nextSubNumber = matchedRec.subNumber || nextSubNumber;
+        nextInstalledDate = matchedRec.scheduledDate || nextInstalledDate;
+      }
+    }
     const updated = {
       ...dev,
       status: newStatus,
-      history: [{ timestamp: nowStr(), action: '상태변경', actor: activeMember?.name || '미확인', detail: `${dev.status} → ${newStatus}` }, ...(dev.history || [])]
+      customer: nextCustomer,
+      subNumber: nextSubNumber,
+      installedDate: nextInstalledDate,
+      history: [{ timestamp: nowStr(), action: '상태변경', actor: activeMember?.name || '미확인', detail: `${dev.status} → ${newStatus}${newStatus === '회수' && nextCustomer ? ` (${nextCustomer} / ${nextSubNumber || '-'})` : ''}` }, ...(dev.history || [])]
     };
     setDevices(prev => prev.map(d => d.id === dev.id ? updated : d));
     await saveDocToCloud('devices', dev.id, updated);
@@ -1017,20 +1032,34 @@ function App() {
     e.preventDefault();
     const { device, mode } = deviceTransferModal;
     const isOut = mode === 'OUT';
+    const nextStatus = isOut ? '직원분출' : (transferForm.status || '보유(재고)');
+    const keepCustomerInfo = isOut || nextStatus === '회수';
+    let nextCustomer = keepCustomerInfo ? (device.customer || '') : '';
+    let nextSubNumber = keepCustomerInfo ? (device.subNumber || '') : '';
+    let nextInstalledDate = keepCustomerInfo ? (device.installedDate || '') : '';
+    if (!isOut && nextStatus === '회수' && device.macAddress) {
+      const norm = normalizeMac(device.macAddress);
+      const matchedRec = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
+      if (matchedRec) {
+        nextCustomer = matchedRec.customer || nextCustomer;
+        nextSubNumber = matchedRec.subNumber || nextSubNumber;
+        nextInstalledDate = matchedRec.scheduledDate || nextInstalledDate;
+      }
+    }
     const updated = {
       ...device,
-      status: isOut ? '직원분출' : (transferForm.status || '보유(재고)'),
+      status: nextStatus,
       manager: isOut ? transferForm.manager : '',
       warehouse: isOut ? device.warehouse : transferForm.warehouse,
-      customer: isOut ? device.customer : '',
-      subNumber: isOut ? device.subNumber : '',
-      installedDate: isOut ? device.installedDate : '',
+      customer: nextCustomer,
+      subNumber: nextSubNumber,
+      installedDate: nextInstalledDate,
       history: [
         {
           timestamp: nowStr(),
           action: isOut ? '직원분출' : '직원반입',
           actor: activeMember?.name || '미확인',
-          detail: isOut ? `${transferForm.manager}님에게 분출 (${transferForm.date}) ${transferForm.note}` : `${transferForm.warehouse} 반입 / 상태: ${transferForm.status} (고객매핑 해제) ${transferForm.note}`
+          detail: isOut ? `${transferForm.manager}님에게 분출 (${transferForm.date}) ${transferForm.note}` : `${transferForm.warehouse} 반입 / 상태: ${nextStatus}${nextStatus === '회수' ? ` (고객연동 유지: ${nextCustomer || '-'} / ${nextSubNumber || '-'})` : ' (고객매핑 해제)'} ${transferForm.note}`
         },
         ...(device.history || [])
       ]
@@ -1038,7 +1067,7 @@ function App() {
     setDevices(prev => prev.map(d => d.id === device.id ? updated : d));
     await saveDocToCloud('devices', device.id, updated);
 
-    if (!isOut && device.macAddress) {
+    if (!isOut && nextStatus !== '회수' && device.macAddress) {
       const norm = normalizeMac(device.macAddress);
       const updatedRecs = records.map(r => {
         const hit1 = normalizeMac(r.cctvIndoorMac) === norm;
