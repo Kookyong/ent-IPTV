@@ -139,2230 +139,1055 @@ const COMPANY_STAFF_MAP = {
 '투썬네트워크': ['하형준', '이근']
 };
 const DEFAULT_AGENCY_LIST = ['(주)이앤티', '(주)뉴젠스', '(주)온파워아이앤티'];
-const DEFAULT_COMPANY_LIST = ['(주)이앤티', '투썬네트워크'];
+const DEFAULT_COMPANY_LIST = ['(주)이앤티', '투썬네트워크', '협력사'];
 const DEFAULT_PRODUCT_LIST = ['단체형IPTV', 'SME (랜공사)', 'CCTV', 'U+zone(Wifi)', 'DX솔루션'];
-const SERVICE_ACTION_LIST = ['신규', '변경', '해지'];
+const SERVICE_ACTION_LIST = ['신규', '설변', '해지회수'];
 const REMARKS_STATUS_LIST = ['개통대기', '신규청약', '개통예정', '개통완료', '정산완료', '보류', '취소'];
-const BASE_UNIT_PRICE = 35000;
-const DIFFICULT_EXTRA_PRICE = 10000;
-
-// 단말관리 마스터 목록
 const DEVICE_TYPE_LIST = ['CCTV실내용', 'CCTV실외용', 'U+Zone(Wifi)', 'POE', 'Gateway', '기타'];
-const DEVICE_STATUS_LIST = ['보유(재고)', '직원보유(분출)', '출고/설치완료', 'A/S(불량)', '회수', '폐기'];
-const DEVICE_WAREHOUSE_LIST = ['광명사무실', '일산판토스', '여주판토스', '현장보관', '기타'];
-
-const DEFAULT_DEVICE_FORM = {
-deviceType: 'CCTV실내용',
-model: '',
-serialNumber: '',
-macAddress: '',
-barcode: '',
-status: '보유(재고)',
-company: '(주)이앤티',
-warehouse: '광명사무실',
-customer: '',
-subNumber: '',
-installedDate: '',
-manager: '',
-note: '',
-history: []
-};
-
-const getDeviceStatusBadgeStyle = (st) => {
-if (st === '보유(재고)') return 'bg-sky-100 text-sky-800 border-sky-300';
-if (st === '직원보유(분출)') return 'bg-violet-100 text-violet-800 border-violet-300';
-if (st === '출고/설치완료') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-if (st === 'A/S(불량)') return 'bg-rose-100 text-rose-800 border-rose-300';
-if (st === '회수') return 'bg-amber-100 text-amber-800 border-amber-300';
-if (st === '폐기') return 'bg-slate-200 text-slate-700 border-slate-400';
-return 'bg-slate-100 text-slate-700 border-slate-300';
-};
-
-const formatMacAddress = (raw) => {
-const hex = String(raw || '').replace(/[^0-9a-fA-F]/g, '').toUpperCase().slice(0, 12);
-const parts = hex.match(/.{1,2}/g);
-return parts ? parts.join(':') : hex;
-};
-
-const normalizeMac = (raw) => String(raw || '').replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-
-const INITIAL_DATA = [];
-
-const INITIAL_MEMBERS = [
-{
-id: 'mem_admin',
-username: 'ent2103',
-password: 'ronaldono9!@',
-name: '대표님(총괄관리자)',
-company: '(주)이앤티',
-department: '대표이사',
-phone: '010-0000-0000',
-role: 'admin',
-status: 'approved',
-requestedAt: '2024-04-01'
-}
-];
-
-const INITIAL_NOTICES = [
-{
-id: 'notice_1',
-title: '[공지] (주)이앤티 구내공사 통합 전산 시스템 안내',
-content: 'Firebase 정식 클라우드 DB 연동이 적용되어 PC와 모바일에서 동일한 데이터가 실시간 동기화됩니다.',
-author: '대표님(총괄관리자)',
-createdAt: '2024-09-01',
-isImportant: true
-}
-];
-
-const LOCK_TIMEOUT_MS = 120000;
-const MAX_ATTACHMENT_DOC_BYTES = 700 * 1024;
-
-const DEFAULT_FORM = {
-seq: '',
-agencyName: '(주)이앤티',
-company: '(주)이앤티',
-workType: '단체형IPTV',
-staffName: '박국용',
-workers: [],
-subNumber: '',
-unitPrice: BASE_UNIT_PRICE,
-customAmount: '',
-cctvLocation: '실내형',
-cctvIndoorModel: '',
-cctvIndoorMac: '',
-cctvOutdoorModel: '',
-cctvOutdoorMac: '',
-serviceAction: '신규',
-isDifficult: false,
-difficultLines: 0,
-branch: '',
-manager: '',
-contact: '',
-customer: '',
-customerContact: '',
-address: '',
-internetLines: 0,
-iptvLines: 1,
-phoneLines: 0,
-lines: 1,
-scheduledDate: '',
-remarks: '개통예정',
-extraNote: '',
-attachments: []
-};
-
-const isNotInitialSample = (r) =>
-!(r && r.id === 'rec_1' && r.customer === '강서K병원' && r.subNumber === '500-2404-1001');
+const DEVICE_STATUS_LIST = ['보유(재고)', '직원분출', '출고/설치완료', '회수', 'A/S(불량)', '폐기'];
+const DEVICE_WAREHOUSE_LIST = ['본사창고', '현장창고', '차량적재', '투썬네트워크'];
 
 function App() {
-const [activeTab, setActiveTab] = useState('CONSTRUCTION'); // 'CONSTRUCTION' | 'DEVICES'
-const [deviceSubTab, setDeviceSubTab] = useState('LIST'); // 'LIST' | 'STAFF' | 'HISTORY'
-
-const [fbSdkLoaded, setFbSdkLoaded] = useState(Boolean(window.__ENT_FB_READY__));
-const [fbUser, setFbUser] = useState(null);
-const [dbStatus, setDbStatus] = useState('connecting');
-const [dbErrorMessage, setDbErrorMessage] = useState('');
-const fbRef = useRef({ app: null, auth: null, db: null, appId: 'ent-iptv-19c2b' });
-
-const [records, setRecords] = useState(INITIAL_DATA);
-const [devices, setDevices] = useState([]);
-const [members, setMembers] = useState(INITIAL_MEMBERS);
-const [notices, setNotices] = useState(INITIAL_NOTICES);
-const [auditLogs, setAuditLogs] = useState([]);
-const [agencyOptions, setAgencyOptions] = useState(DEFAULT_AGENCY_LIST);
-const [companyOptions, setCompanyOptions] = useState(DEFAULT_COMPANY_LIST);
-const [productOptions, setProductOptions] = useState(DEFAULT_PRODUCT_LIST);
-const [customDeviceTypes, setCustomDeviceTypes] = useState([]);
-
-const SESSION_STORAGE_KEY = 'ent_iptv_login_session_v1';
-const [currentMember, setCurrentMember] = useState(() => {
-try {
-const saved = localStorage.getItem(SESSION_STORAGE_KEY);
-return saved ? JSON.parse(saved) : null;
-} catch (e) {
-return null;
-}
-});
-
-const persistLoginSession = (memberObj) => {
-setCurrentMember(memberObj);
-try {
-if (memberObj) {
-localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(memberObj));
-} else {
-localStorage.removeItem(SESSION_STORAGE_KEY);
-}
-} catch (e) {}
-};
-
-const [authTab, setAuthTab] = useState('LOGIN');
-const [loginForm, setLoginForm] = useState({ username: '', password: '' });
-const [signupForm, setSignupForm] = useState({
-username: '',
-password: '',
-name: '',
-company: '(주)이앤티',
-department: '구내공사 시공팀',
-phone: ''
-});
-const [authNotice, setAuthNotice] = useState({ type: '', message: '' });
-
-const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
-const [editingMember, setEditingMember] = useState(null);
-const [newMemberFormOpen, setNewMemberFormOpen] = useState(false);
-const [newMemberForm, setNewMemberForm] = useState({
-username: '',
-password: '',
-name: '',
-company: '(주)이앤티',
-department: '구내공사 시공팀',
-phone: '',
-role: 'member'
-});
-
-const [searchQuery, setSearchQuery] = useState('');
-const [statusFilter, setStatusFilter] = useState('ALL');
-const [agencyFilter, setAgencyFilter] = useState('ALL');
-const [companyFilter, setCompanyFilter] = useState('ALL');
-const [productFilter, setProductFilter] = useState('ALL');
-const [branchFilter, setBranchFilter] = useState('ALL');
-const [workerFilter, setWorkerFilter] = useState('ALL');
-const [monthFilter, setMonthFilter] = useState('ALL');
-const [dateFilter, setDateFilter] = useState('');
-const [sortConfig, setSortConfig] = useState({ key: 'seq', direction: 'asc' });
-const [currentPage, setCurrentPage] = useState(1);
-const ITEMS_PER_PAGE = 20;
-
-const [isModalOpen, setIsModalOpen] = useState(false);
-const [formData, setFormData] = useState(DEFAULT_FORM);
-const [editingId, setEditingId] = useState(null);
-const [showAddAgency, setShowAddAgency] = useState(false);
-const [newAgencyInput, setNewAgencyInput] = useState('');
-const [showAddCompany, setShowAddCompany] = useState(false);
-const [newCompanyInput, setNewCompanyInput] = useState('');
-const [showAddProduct, setShowAddProduct] = useState(false);
-const [newProductInput, setNewProductInput] = useState('');
-const [dayWorkerInput, setDayWorkerInput] = useState('');
-
-const [selectedIds, setSelectedIds] = useState([]);
-const [bulkAgency, setBulkAgency] = useState('');
-const [bulkCompany, setBulkCompany] = useState('');
-const [bulkProduct, setBulkProduct] = useState('');
-const [bulkWorker, setBulkWorker] = useState('');
-const [deleteConfirmId, setDeleteConfirmId] = useState(null);
-const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
-const [deletePasswordInput, setDeletePasswordInput] = useState('');
-const [deletePasswordError, setDeletePasswordError] = useState('');
-const [detailRecord, setDetailRecord] = useState(null);
-const [isNoticeModalOpen, setIsNoticeModalOpen] = useState(false);
-const [editingNotice, setEditingNotice] = useState(null);
-const [noticeForm, setNoticeForm] = useState({ title: '', content: '', isImportant: true });
-const [viewingNotice, setViewingNotice] = useState(null);
-const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
-const [auditFilterType, setAuditFilterType] = useState('ALL');
-const [attachmentModalRecordId, setAttachmentModalRecordId] = useState(null);
-const [uploadingFile, setUploadingFile] = useState(false);
-const [previewAttachment, setPreviewAttachment] = useState(null);
-const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
-const [isMasked, setIsMasked] = useState(true);
-const [showPasswordModal, setShowPasswordModal] = useState(false);
-const [passwordInput, setPasswordInput] = useState('');
-const [passwordError, setPasswordError] = useState('');
-
-const [viewMode, setViewMode] = useState('AUTO');
-const [calendarMonth, setCalendarMonth] = useState(() => {
-const now = new Date();
-return { year: now.getFullYear(), month: now.getMonth() };
-});
-const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
-
-// 단말관리 상태
-const [deviceSearchQuery, setDeviceSearchQuery] = useState('');
-const [deviceTypeFilter, setDeviceTypeFilter] = useState('ALL');
-const [deviceStatusFilter, setDeviceStatusFilter] = useState('ALL');
-const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
-const [editingDeviceId, setEditingDeviceId] = useState(null);
-const [deviceForm, setDeviceForm] = useState(DEFAULT_DEVICE_FORM);
-const [showCustomDeviceType, setShowCustomDeviceType] = useState(false);
-const [customDeviceTypeInput, setCustomDeviceTypeInput] = useState('');
-const [deviceTransferModal, setDeviceTransferModal] = useState(null);
-const [transferForm, setTransferForm] = useState({ manager: '', warehouse: '광명사무실', status: '보유(재고)', date: '', note: '' });
-const [historyModalDeviceId, setHistoryModalDeviceId] = useState(null);
-const [globalHistoryFilter, setGlobalHistoryFilter] = useState('ALL');
-
-const [copyToast, setCopyToast] = useState('');
-const copyToastTimerRef = useRef(null);
-
-const sessionClientIdRef = useRef('client_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
-const [editLocks, setEditLocks] = useState({});
-const [editLockAlert, setEditLockAlert] = useState(null);
-const editingStateRef = useRef({ isModalOpen: false, editingId: null, customer: '', editorName: '', editorUsername: '' });
-
-const showToast = (msg, duration = 2600) => {
-setCopyToast(msg);
-if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-copyToastTimerRef.current = setTimeout(() => setCopyToast(''), duration);
-};
-
-useEffect(() => {
-if (window.__ENT_FB_READY__) {
-setFbSdkLoaded(true);
-return;
-}
-const onReady = () => setFbSdkLoaded(true);
-window.addEventListener('ent-firebase-ready', onReady);
-return () => window.removeEventListener('ent-firebase-ready', onReady);
-}, []);
-
-useEffect(() => {
-if (!fbSdkLoaded || !window.__ENT_FB_SDK__) return;
-let unsubscribeAuth = null;
-let cancelled = false;
-
-const initFirebase = async () => {
-try {
-const sdk = window.__ENT_FB_SDK__;
-const appId = window.__app_id || "ent-iptv-19c2b";
-if (!window.__firebase_config) {
-setDbStatus('error');
-setDbErrorMessage('Firebase 환경 설정이 없어 로컬 모드로 동작합니다.');
-return;
-}
-const firebaseConfig = typeof window.__firebase_config === 'string'
-? JSON.parse(window.__firebase_config)
-: window.__firebase_config;
-
-const app = sdk.initializeApp(firebaseConfig);
-const auth = sdk.getAuth(app);
-const db = sdk.getFirestore(app);
-fbRef.current = { app, auth, db, appId };
-
-unsubscribeAuth = sdk.onAuthStateChanged(auth, (user) => {
-if (!cancelled && user) {
-setFbUser(user);
-setDbStatus('connected');
-setDbErrorMessage('');
-}
-});
-
-await sdk.signInAnonymously(auth);
-} catch (err) {
-console.error('Firebase init/auth error:', err);
-if (!cancelled) {
-setDbStatus('error');
-const code = err?.code || '';
-if (code === 'auth/unauthorized-domain') {
-setDbErrorMessage(`Firebase 콘솔 > Authentication > 설정 > 승인된 도메인에 현재 주소(${window.location.hostname})를 추가해주세요.`);
-} else if (code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed') {
-setDbErrorMessage('Firebase 콘솔 > Authentication > 로그인 방법에서 [익명]을 사용 설정해주세요.');
-} else {
-setDbErrorMessage(`클라우드 DB 인증 오류 (${code || err?.message || '연결 실패'})`);
-}
-}
-}
-};
-
-initFirebase();
-return () => {
-cancelled = true;
-if (unsubscribeAuth) unsubscribeAuth();
-};
-}, [fbSdkLoaded]);
-
-const getPublicCol = (colName) => {
-const sdk = window.__ENT_FB_SDK__;
-const { db, appId } = fbRef.current;
-if (!sdk || !db) return null;
-return sdk.collection(db, 'artifacts', appId, 'public', 'data', colName);
-};
-
-const getPublicDoc = (colName, docId) => {
-const sdk = window.__ENT_FB_SDK__;
-const { db, appId } = fbRef.current;
-if (!sdk || !db) return null;
-return sdk.doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId));
-};
-
-const saveDocToCloud = async (colName, docId, dataObj) => {
-if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return false;
-try {
-const ref = getPublicDoc(colName, docId);
-await window.__ENT_FB_SDK__.setDoc(ref, dataObj, { merge: true });
-return true;
-} catch (err) {
-console.error(`Firestore save error (${colName}/${docId}):`, err);
-showToast('DB 저장 중 오류가 발생했습니다. 용량 또는 네트워크를 확인해주세요.', 3200);
-return false;
-}
-};
-
-const deleteDocFromCloud = async (colName, docId) => {
-if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return false;
-try {
-const ref = getPublicDoc(colName, docId);
-await window.__ENT_FB_SDK__.deleteDoc(ref);
-return true;
-} catch (err) {
-console.error(`Firestore delete error (${colName}/${docId}):`, err);
-showToast('DB 삭제 중 오류가 발생했습니다.', 3000);
-return false;
-}
-};
-
-useEffect(() => {
-if (!fbUser || !fbRef.current.db || !window.__ENT_FB_SDK__) return;
-const sdk = window.__ENT_FB_SDK__;
-const unsubscribers = [];
-
-const recordsCol = getPublicCol('records');
-if (recordsCol) {
-unsubscribers.push(
-sdk.onSnapshot(
-recordsCol,
-(snap) => {
-const list = [];
-snap.forEach((d) => {
-const item = { id: d.id, ...d.data() };
-if (isNotInitialSample(item)) list.push(item);
-});
-list.sort((a, b) => {
-const seqA = Number(a.seq) || 0;
-const seqB = Number(b.seq) || 0;
-if (seqA > 0 && seqB > 0 && seqA !== seqB) return seqA - seqB;
-if (seqA > 0 && seqB === 0) return -1;
-if (seqA === 0 && seqB > 0) return 1;
-const timeA = Number(a.createdAt || a.updatedAt) || 0;
-const timeB = Number(b.createdAt || b.updatedAt) || 0;
-if (timeA !== timeB) return timeA - timeB;
-return String(a.id || '').localeCompare(String(b.id || ''));
-});
-setRecords(list);
-setDbStatus('connected');
-},
-(err) => {
-console.error('records onSnapshot error:', err);
-setDbStatus('error');
-setDbErrorMessage(
-err?.code === 'permission-denied'
-? 'Firestore 보안 규칙(Rules) 권한이 거부되었습니다. 콘솔에서 규칙을 게시해주세요.'
-: `공사 내역 실시간 동기화 오류 (${err?.code || '연결 오류'})`
-);
-}
-)
-);
-}
-
-const devicesCol = getPublicCol('devices');
-if (devicesCol) {
-unsubscribers.push(
-sdk.onSnapshot(
-devicesCol,
-(snap) => {
-const list = [];
-snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-list.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
-setDevices(list);
-},
-(err) => console.error('devices onSnapshot error:', err)
-)
-);
-}
-
-const membersCol = getPublicCol('members');
-if (membersCol) {
-unsubscribers.push(
-sdk.onSnapshot(
-membersCol,
-(snap) => {
-const map = new Map();
-INITIAL_MEMBERS.forEach((m) => map.set(m.username, m));
-snap.forEach((d) => {
-const item = { id: d.id, ...d.data() };
-if (item.username) map.set(item.username, item);
-});
-setMembers(Array.from(map.values()));
-},
-(err) => console.error('members onSnapshot error:', err)
-)
-);
-}
-
-const noticesCol = getPublicCol('notices');
-if (noticesCol) {
-unsubscribers.push(
-sdk.onSnapshot(
-noticesCol,
-(snap) => {
-const list = [];
-snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-if (list.length === 0) {
-setNotices(INITIAL_NOTICES);
-} else {
-list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-setNotices(list);
-}
-},
-(err) => console.error('notices onSnapshot error:', err)
-)
-);
-}
-
-const logsCol = getPublicCol('auditLogs');
-if (logsCol) {
-unsubscribers.push(
-sdk.onSnapshot(
-logsCol,
-(snap) => {
-const list = [];
-snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-list.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
-setAuditLogs(list.slice(0, 300));
-},
-(err) => console.error('auditLogs onSnapshot error:', err)
-)
-);
-}
-
-const optionsDoc = getPublicDoc('settings', 'options');
-if (optionsDoc) {
-unsubscribers.push(
-sdk.onSnapshot(
-optionsDoc,
-(snap) => {
-if (snap.exists()) {
-const data = snap.data() || {};
-if (Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0) setAgencyOptions(data.agencyOptions);
-if (Array.isArray(data.companyOptions) && data.companyOptions.length > 0) setCompanyOptions(data.companyOptions);
-if (Array.isArray(data.productOptions) && data.productOptions.length > 0) setProductOptions(data.productOptions);
-if (Array.isArray(data.customDeviceTypes)) setCustomDeviceTypes(data.customDeviceTypes);
-}
-},
-(err) => console.error('settings/options onSnapshot error:', err)
-)
-);
-}
-
-const locksCol = getPublicCol('editLocks');
-if (locksCol) {
-unsubscribers.push(
-sdk.onSnapshot(
-locksCol,
-(snap) => {
-const now = Date.now();
-const valid = {};
-snap.forEach((d) => {
-const lock = { recordId: d.id, ...d.data() };
-if (now - (lock.updatedAt || 0) < LOCK_TIMEOUT_MS) {
-valid[d.id] = lock;
-}
-});
-setEditLocks(valid);
-},
-(err) => console.error('editLocks onSnapshot error:', err)
-)
-);
-}
-
-return () => {
-unsubscribers.forEach((unsub) => {
-try { unsub(); } catch (e) {}
-});
-};
-}, [fbUser]);
-
-useEffect(() => {
-const timer = setInterval(() => {
-const now = Date.now();
-setEditLocks(prev => {
-let changed = false;
-const next = {};
-Object.keys(prev).forEach(k => {
-if (prev[k] && now - (prev[k].updatedAt || 0) < LOCK_TIMEOUT_MS) {
-next[k] = prev[k];
-} else {
-changed = true;
-}
-});
-return changed ? next : prev;
-});
-}, 10000);
-return () => clearInterval(timer);
-}, []);
-
-const getRecordMonthKey = (scheduledDate) => {
-const match = String(scheduledDate || '').trim().match(/^(\d{4})-(\d{2})/);
-return match ? `${match[1]}-${match[2]}` : 'UNDECIDED';
-};
-
-const formatMonthLabel = (monthKey) => {
-if (monthKey === 'UNDECIDED') return '일정미정/기타';
-const [y, m] = monthKey.split('-');
-return `${y}년 ${Number(m)}월`;
-};
-
-const isIptvProduct = (workType) => String(workType || '단체형IPTV').trim() === '단체형IPTV';
-const isCctvProduct = (workType) => String(workType || '').toUpperCase().includes('CCTV');
-const isWifiProduct = (workType) => String(workType || '').toUpperCase().includes('WIFI') || String(workType || '').includes('U+zone');
-const isSmeProduct = (workType) => String(workType || '').toUpperCase().includes('SME') || String(workType || '').includes('랜공사');
-const isDxProduct = (workType) => String(workType || '').toUpperCase().includes('DX') || String(workType || '').includes('솔루션');
-const hasServiceActionProduct = (workType) => isCctvProduct(workType) || isWifiProduct(workType) || isSmeProduct(workType) || isDxProduct(workType);
-
-const getDisplayLines = (r) => {
-if (isIptvProduct(r?.workType)) {
-if (r?.iptvLines !== undefined && r?.iptvLines !== '') return Number(r.iptvLines) || 0;
-return Number(r?.lines) || 0;
-}
-return Number(r?.lines) || 0;
-};
-
-const getDifficultLines = (r) => {
-if (r?.difficultLines !== undefined && r?.difficultLines !== '' && r?.difficultLines !== null) {
-return Math.max(0, Number(r.difficultLines) || 0);
-}
-return r?.isDifficult ? getDisplayLines(r) : 0;
-};
-
-const getEffectiveUnitPrice = (r) => {
-if (isIptvProduct(r?.workType)) return BASE_UNIT_PRICE;
-return Number(r?.unitPrice) || 0;
-};
-
-const getRecordTotalPrice = (r) => {
-const diffExtra = getDifficultLines(r) * DIFFICULT_EXTRA_PRICE;
-if (!isIptvProduct(r?.workType) && r?.customAmount !== undefined && r?.customAmount !== '' && r?.customAmount !== null) {
-return Number(r.customAmount) || 0;
-}
-return (getDisplayLines(r) * getEffectiveUnitPrice(r)) + diffExtra;
-};
-
-const getProductSubBadge = (r) => {
-const parts = [];
-if (isCctvProduct(r?.workType)) {
-if (r?.cctvLocation) parts.push(r.cctvLocation);
-if (r?.serviceAction) parts.push(r.serviceAction);
-} else if (isWifiProduct(r?.workType) || isSmeProduct(r?.workType) || isDxProduct(r?.workType)) {
-if (r?.serviceAction) parts.push(r.serviceAction);
-}
-return parts.join(' · ');
-};
-
-const getWorkersList = (r) => {
-if (Array.isArray(r?.workers)) return r.workers;
-return r?.staffName ? [r.staffName] : [];
-};
-
-const getRemarksBadgeStyle = (rem) => {
-const r = (rem || '').trim();
-if (r === '정산완료') return 'bg-sky-100 text-sky-800 border-sky-300';
-if (r === '개통완료') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-if (r === '개통예정') return 'bg-rose-100 text-rose-800 border-rose-300';
-if (r === '개통대기') return 'bg-orange-100 text-orange-800 border-orange-300';
-if (r === '신규청약') return 'bg-purple-100 text-purple-800 border-purple-300';
-if (r === '보류') return 'bg-amber-100 text-amber-800 border-amber-300';
-if (r === '취소') return 'bg-slate-200 text-slate-700 border-slate-400';
-return 'bg-slate-100 text-slate-700 border-slate-300';
-};
-
-const isNewSubscription = (rem) => String(rem || '').trim() === '신규청약';
-
-const maskSubNumber = (s) => {
-if (!s) return '-';
-const parts = String(s).split('-');
-return parts.length >= 3 ? `${parts[0]}-****-${parts[parts.length - 1]}` : '****';
-};
-
-const maskPhone = (p) => {
-if (!p) return '-';
-const parts = String(p).split('-');
-return parts.length === 3 ? `${parts[0]}-****-${parts[2]}` : '****';
-};
-
-const getTelHref = (phone) => {
-const digits = String(phone || '').replace(/[^0-9+*#]/g, '');
-return digits ? `tel:${digits}` : '';
-};
-
-const maskAddress = (a) => {
-if (!a) return '-';
-const parts = String(a).trim().split(' ');
-return parts.length > 2 ? `${parts[0]} ${parts[1]} ****` : `${parts[0]} ****`;
-};
-
-const activeMember = useMemo(() => {
-if (!currentMember) return null;
-return members.find(m => m.username === currentMember.username) || currentMember;
-}, [members, currentMember]);
-
-const isAdmin = activeMember?.role === 'admin';
-
-const addAuditLog = (actionType, targetCustomer, detailMessage, actorOverride = null) => {
-const actor = actorOverride || activeMember || currentMember;
-const nowMs = Date.now();
-const newLog = {
-id: 'log_' + nowMs + '_' + Math.random().toString(36).slice(2, 6),
-createdAtMs: nowMs,
-timestamp: new Date().toLocaleString('ko-KR', { hour12: false }),
-actorName: actor?.name || '미확인',
-actorId: actor?.username || '-',
-actorRole: actor?.role === 'admin' ? '최고관리자' : '일반직원',
-actionType,
-targetCustomer: targetCustomer || '-',
-detail: detailMessage
-};
-setAuditLogs(prev => [newLog, ...prev].slice(0, 300));
-saveDocToCloud('auditLogs', newLog.id, newLog);
-return newLog;
-};
-
-const getMemberCompany = (member) => {
-if (!member) return '';
-if (member.company && String(member.company).trim()) return String(member.company).trim();
-const dept = String(member.department || '').trim();
-if (companyOptions.includes(dept)) return dept;
-return DEFAULT_COMPANY_LIST[0];
-};
-
-const currentMemberCompany = getMemberCompany(activeMember);
-
-const getOtherActiveLock = (recordId) => {
-if (!recordId) return null;
-const lock = editLocks[recordId];
-if (!lock) return null;
-if (Date.now() - (lock.updatedAt || 0) >= LOCK_TIMEOUT_MS) return null;
-if (lock.clientId === sessionClientIdRef.current) return null;
-return lock;
-};
-
-const acquireEditLock = (record) => {
-if (!record || !record.id) return;
-const now = Date.now();
-const lockObj = {
-recordId: record.id,
-customer: record.customer || '고객',
-editorName: activeMember?.name || '직원',
-editorUsername: activeMember?.username || '-',
-clientId: sessionClientIdRef.current,
-lockedAt: now,
-updatedAt: now
-};
-setEditLocks(prev => ({ ...prev, [record.id]: lockObj }));
-saveDocToCloud('editLocks', record.id, lockObj);
-};
-
-const releaseEditLock = (recordId, force = false) => {
-if (!recordId) return;
-setEditLocks(prev => {
-const existing = prev[recordId];
-if (!existing) return prev;
-if (!force && existing.clientId !== sessionClientIdRef.current) return prev;
-const next = { ...prev };
-delete next[recordId];
-return next;
-});
-deleteDocFromCloud('editLocks', recordId);
-};
-
-const handleCloseEditModal = () => {
-if (editingId) releaseEditLock(editingId);
-setIsModalOpen(false);
-setEditingId(null);
-};
-
-useEffect(() => {
-editingStateRef.current = {
-isModalOpen,
-editingId,
-customer: formData.customer || '',
-editorName: activeMember?.name || '직원',
-editorUsername: activeMember?.username || '-'
-};
-}, [isModalOpen, editingId, formData.customer, activeMember]);
-
-useEffect(() => {
-if (!isModalOpen || !editingId) return;
-const heartbeat = setInterval(() => {
-const now = Date.now();
-const lockObj = {
-recordId: editingId,
-customer: editingStateRef.current.customer || '고객',
-editorName: editingStateRef.current.editorName,
-editorUsername: editingStateRef.current.editorUsername,
-clientId: sessionClientIdRef.current,
-lockedAt: now,
-updatedAt: now
-};
-setEditLocks(prev => ({ ...prev, [editingId]: lockObj }));
-saveDocToCloud('editLocks', editingId, lockObj);
-}, 15000);
-
-const handleBeforeUnload = () => {
-releaseEditLock(editingId);
-};
-window.addEventListener('beforeunload', handleBeforeUnload);
-return () => {
-clearInterval(heartbeat);
-window.removeEventListener('beforeunload', handleBeforeUnload);
-};
-}, [isModalOpen, editingId]);
-
-const getCleanMemberName = (rawName) => {
-if (!rawName) return '';
-return String(rawName).trim().split(' ')[0];
-};
-
-const getStaffListForCompany = (companyName) => {
-const comp = String(companyName || '').trim();
-if (!comp || comp === 'ALL' || comp === '(주)이앤티') {
-const set = new Set(STAFF_LIST);
-members.forEach(m => {
-if (m.status === 'approved' && m.username !== 'ent2103') {
-const clean = getCleanMemberName(m.name);
-if (clean) set.add(clean);
-}
-});
-return Array.from(set);
-}
-const set = new Set(COMPANY_STAFF_MAP[comp] || []);
-members.forEach(m => {
-if (m.status === 'approved' && m.username !== 'ent2103' && getMemberCompany(m) === comp) {
-const clean = getCleanMemberName(m.name);
-if (clean) set.add(clean);
-}
-});
-return Array.from(set);
-};
-
-// 모든 등록 회원(승인/대기/관리자 포함) + 기본 직원 목록 (단말 분출용)
-const allDeviceStaffOptions = useMemo(() => {
-const set = new Set(STAFF_LIST);
-members.forEach(m => {
-const clean = getCleanMemberName(m.name);
-if (clean) set.add(clean);
-});
-devices.forEach(d => {
-if (d.manager && String(d.manager).trim()) set.add(String(d.manager).trim());
-});
-return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
-}, [members, devices]);
-
-const allDeviceTypeOptions = useMemo(() => {
-const set = new Set([...DEVICE_TYPE_LIST, ...customDeviceTypes]);
-devices.forEach(d => { if (d.deviceType && String(d.deviceType).trim()) set.add(String(d.deviceType).trim()); });
-return Array.from(set);
-}, [customDeviceTypes, devices]);
-
-const accessibleRecords = useMemo(() => {
-if (!activeMember) return [];
-if (isAdmin) return records;
-return records.filter(r => String(r.company || '').trim() === currentMemberCompany);
-}, [records, activeMember, isAdmin, currentMemberCompany]);
-
-const accessibleDevices = useMemo(() => {
-if (!activeMember) return [];
-if (isAdmin) return devices;
-return devices.filter(d => String(d.company || '').trim() === currentMemberCompany);
-}, [devices, activeMember, isAdmin, currentMemberCompany]);
-
-const allAgencyOptions = useMemo(() => {
-const set = new Set(agencyOptions);
-records.forEach(r => { if (r.agencyName && String(r.agencyName).trim()) set.add(String(r.agencyName).trim()); });
-return Array.from(set);
-}, [agencyOptions, records]);
-
-const allCompanyOptions = useMemo(() => {
-const set = new Set(companyOptions);
-records.forEach(r => { if (r.company && String(r.company).trim()) set.add(String(r.company).trim()); });
-return Array.from(set);
-}, [companyOptions, records]);
-
-const allProductOptions = useMemo(() => {
-const set = new Set([...DEFAULT_PRODUCT_LIST, ...productOptions]);
-records.forEach(r => { if (r.workType && String(r.workType).trim()) set.add(String(r.workType).trim()); });
-return Array.from(set);
-}, [productOptions, records]);
-
-const branchList = useMemo(() => {
-const set = new Set();
-accessibleRecords.forEach(r => { if (r.branch && String(r.branch).trim()) set.add(String(r.branch).trim()); });
-return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
-}, [accessibleRecords]);
-
-const activeCompanyForStaff = isAdmin ? companyFilter : currentMemberCompany;
-
-const workerList = useMemo(() => {
-const set = new Set(getStaffListForCompany(activeCompanyForStaff));
-const scopedForWorkers = (activeCompanyForStaff && activeCompanyForStaff !== 'ALL')
-? accessibleRecords.filter(r => String(r.company || '').trim() === activeCompanyForStaff)
-: accessibleRecords;
-scopedForWorkers.forEach(r => {
-getWorkersList(r).forEach(w => {
-if (w && String(w).trim() && (activeCompanyForStaff === 'ALL' || activeCompanyForStaff === '(주)이앤티' || String(w).includes('(일용)'))) {
-set.add(String(w).trim());
-}
-});
-});
-return Array.from(set);
-}, [accessibleRecords, activeCompanyForStaff, members]);
-
-const modalStaffOptions = useMemo(() => {
-const targetCompany = isAdmin ? formData.company : currentMemberCompany;
-return getStaffListForCompany(targetCompany);
-}, [isAdmin, formData.company, currentMemberCompany, members]);
-
-const monthList = useMemo(() => {
-const set = new Set();
-accessibleRecords.forEach(r => set.add(getRecordMonthKey(r.scheduledDate)));
-return Array.from(set).sort((a, b) => {
-if (a === 'UNDECIDED') return 1;
-if (b === 'UNDECIDED') return -1;
-return b.localeCompare(a);
-});
-}, [accessibleRecords]);
-
-const productSummary = useMemo(() => {
-const calc = (list) => ({
-count: list.length,
-lines: list.reduce((a, c) => a + getDisplayLines(c), 0),
-amount: list.reduce((a, c) => a + getRecordTotalPrice(c), 0)
-});
-const items = [{ key: 'ALL', label: '전체 상품', ...calc(accessibleRecords) }];
-allProductOptions.forEach(prod => {
-const matched = accessibleRecords.filter(r => (r.workType || '단체형IPTV').trim() === prod);
-items.push({ key: prod, label: prod, ...calc(matched) });
-});
-return items;
-}, [accessibleRecords, allProductOptions]);
-
-const dashboardScopedRecords = useMemo(() => {
-if (productFilter === 'ALL') return accessibleRecords;
-return accessibleRecords.filter(r => (r.workType || '단체형IPTV').trim() === productFilter);
-}, [accessibleRecords, productFilter]);
-
-const summary = useMemo(() => {
-const calc = (list) => ({
-count: list.length,
-lines: list.reduce((a, c) => a + getDisplayLines(c), 0),
-amount: list.reduce((a, c) => a + getRecordTotalPrice(c), 0)
-});
-return {
-ALL: calc(dashboardScopedRecords),
-정산완료: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '정산완료')),
-개통완료: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '개통완료')),
-개통예정: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '개통예정')),
-개통대기: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '개통대기')),
-신규청약: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '신규청약')),
-보류: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '보류')),
-취소: calc(dashboardScopedRecords.filter(r => (r.remarks || '').trim() === '취소'))
-};
-}, [dashboardScopedRecords]);
-
-const filteredRecords = useMemo(() => {
-const baseSorted = [...accessibleRecords].sort((a, b) => {
-const seqA = Number(a.seq) || 0;
-const seqB = Number(b.seq) || 0;
-if (seqA > 0 && seqB > 0 && seqA !== seqB) return seqA - seqB;
-if (seqA > 0 && seqB === 0) return -1;
-if (seqA === 0 && seqB > 0) return 1;
-const timeA = Number(a.createdAt || a.updatedAt) || 0;
-const timeB = Number(b.createdAt || b.updatedAt) || 0;
-if (timeA !== timeB) return timeA - timeB;
-return String(a.id || '').localeCompare(String(b.id || ''));
-});
-
-const list = baseSorted.filter(r => {
-const rem = (r.remarks || '').trim();
-if (statusFilter !== 'ALL' && rem !== statusFilter) return false;
-if (agencyFilter !== 'ALL' && (r.agencyName || '(주)이앤티').trim() !== agencyFilter) return false;
-if (isAdmin && companyFilter !== 'ALL' && (r.company || '').trim() !== companyFilter) return false;
-if (productFilter !== 'ALL' && (r.workType || '단체형IPTV').trim() !== productFilter) return false;
-if (branchFilter !== 'ALL' && (r.branch || '').trim() !== branchFilter) return false;
-if (workerFilter !== 'ALL' && !getWorkersList(r).includes(workerFilter)) return false;
-if (monthFilter !== 'ALL' && getRecordMonthKey(r.scheduledDate) !== monthFilter) return false;
-if (dateFilter && String(r.scheduledDate || '').trim() !== dateFilter) return false;
-
-if (!searchQuery.trim()) return true;
-const q = searchQuery.toLowerCase();
-return (
-(r.customer && r.customer.toLowerCase().includes(q)) ||
-(r.customerContact && r.customerContact.toLowerCase().includes(q)) ||
-(r.agencyName && r.agencyName.toLowerCase().includes(q)) ||
-(r.company && r.company.toLowerCase().includes(q)) ||
-(r.workType && r.workType.toLowerCase().includes(q)) ||
-(r.cctvIndoorModel && r.cctvIndoorModel.toLowerCase().includes(q)) ||
-(r.cctvIndoorMac && r.cctvIndoorMac.toLowerCase().includes(q)) ||
-(r.cctvOutdoorModel && r.cctvOutdoorModel.toLowerCase().includes(q)) ||
-(r.cctvOutdoorMac && r.cctvOutdoorMac.toLowerCase().includes(q)) ||
-(r.manager && r.manager.toLowerCase().includes(q)) ||
-(r.branch && r.branch.toLowerCase().includes(q)) ||
-(r.staffName && r.staffName.toLowerCase().includes(q)) ||
-getWorkersList(r).join(' ').toLowerCase().includes(q) ||
-(r.subNumber && r.subNumber.toLowerCase().includes(q)) ||
-(r.address && r.address.toLowerCase().includes(q)) ||
-(r.scheduledDate && r.scheduledDate.toLowerCase().includes(q)) ||
-(r.remarks && r.remarks.toLowerCase().includes(q)) ||
-(r.extraNote && r.extraNote.toLowerCase().includes(q))
-);
-});
-
-if (!sortConfig.key) return list;
-const dir = sortConfig.direction === 'asc' ? 1 : -1;
-return [...list].sort((a, b) => {
-let valA, valB;
-switch (sortConfig.key) {
-case 'seq': valA = Number(a.seq) || 999999; valB = Number(b.seq) || 999999; return (valA - valB) * dir;
-case 'lines': valA = getDisplayLines(a); valB = getDisplayLines(b); return (valA - valB) * dir;
-case 'totalPrice': valA = getRecordTotalPrice(a); valB = getRecordTotalPrice(b); return (valA - valB) * dir;
-case 'workers': valA = getWorkersList(a).join(','); valB = getWorkersList(b).join(','); return valA.localeCompare(valB, 'ko') * dir;
-default:
-valA = String(a[sortConfig.key] || '');
-valB = String(b[sortConfig.key] || '');
-return valA.localeCompare(valB, 'ko') * dir;
-}
-});
-}, [accessibleRecords, statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, searchQuery, sortConfig, isAdmin]);
-
-const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
-const safeCurrentPage = Math.min(currentPage, totalPages);
-const paginatedRecords = useMemo(() => {
-const start = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
-return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
-}, [filteredRecords, safeCurrentPage]);
-
-useEffect(() => {
-setCurrentPage(1);
-}, [statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, searchQuery]);
-
-useEffect(() => {
-if (currentPage > totalPages) setCurrentPage(totalPages);
-}, [currentPage, totalPages]);
-
-const pendingMembers = useMemo(() => members.filter(m => m.status === 'pending'), [members]);
-
-// 단말관리 필터 & 통계
-const deviceSummary = useMemo(() => {
-const byStatus = {};
-DEVICE_STATUS_LIST.forEach(s => { byStatus[s] = 0; });
-const byType = {};
-allDeviceTypeOptions.forEach(t => { byType[t] = 0; });
-accessibleDevices.forEach(d => {
-byStatus[d.status] = (byStatus[d.status] || 0) + 1;
-const t = d.deviceType || '기타';
-byType[t] = (byType[t] || 0) + 1;
-});
-return { total: accessibleDevices.length, byStatus, byType };
-}, [accessibleDevices, allDeviceTypeOptions]);
-
-const filteredDevices = useMemo(() => {
-return accessibleDevices.filter(d => {
-if (deviceTypeFilter !== 'ALL' && (d.deviceType || '기타') !== deviceTypeFilter) return false;
-if (deviceStatusFilter !== 'ALL' && (d.status || '보유(재고)') !== deviceStatusFilter) return false;
-if (!deviceSearchQuery.trim()) return true;
-const q = deviceSearchQuery.toLowerCase();
-return (
-(d.deviceType && d.deviceType.toLowerCase().includes(q)) ||
-(d.model && d.model.toLowerCase().includes(q)) ||
-(d.serialNumber && d.serialNumber.toLowerCase().includes(q)) ||
-(d.macAddress && d.macAddress.toLowerCase().includes(q)) ||
-(d.customer && d.customer.toLowerCase().includes(q)) ||
-(d.subNumber && d.subNumber.toLowerCase().includes(q)) ||
-(d.manager && d.manager.toLowerCase().includes(q)) ||
-(d.warehouse && d.warehouse.toLowerCase().includes(q)) ||
-(d.note && d.note.toLowerCase().includes(q))
-);
-});
-}, [accessibleDevices, deviceTypeFilter, deviceStatusFilter, deviceSearchQuery]);
-
-const devicesByStaff = useMemo(() => {
-const map = {};
-accessibleDevices.forEach(d => {
-if (d.status === '직원보유(분출)' && d.manager) {
-if (!map[d.manager]) map[d.manager] = [];
-map[d.manager].push(d);
-}
-});
-return Object.entries(map).sort((a, b) => b[1].length - a[1].length);
-}, [accessibleDevices]);
-
-const allDeviceHistories = useMemo(() => {
-const list = [];
-accessibleDevices.forEach(d => {
-(d.history || []).forEach((h, idx) => {
-list.push({
-...h,
-key: `${d.id}_${idx}`,
-deviceId: d.id,
-deviceType: d.deviceType,
-model: d.model,
-macAddress: d.macAddress,
-serialNumber: d.serialNumber
-});
-});
-});
-return list
-.filter(h => globalHistoryFilter === 'ALL' || h.action === globalHistoryFilter)
-.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
-}, [accessibleDevices, globalHistoryFilter]);
-
-const activeHistoryDevice = useMemo(() => {
-return devices.find(d => d.id === historyModalDeviceId) || null;
-}, [devices, historyModalDeviceId]);
-
-const handleSort = (key) => {
-setSortConfig(prev => {
-if (prev.key !== key) return { key, direction: 'asc' };
-if (prev.direction === 'asc') return { key, direction: 'desc' };
-return { key: 'seq', direction: 'asc' };
-});
-};
-
-const renderSortIndicator = (key) => {
-if (sortConfig.key !== key) return <span className="ml-1 text-slate-400 text-[10px]">↕</span>;
-return <span className="ml-1 text-[#07245E] font-extrabold text-[10px]">{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>;
-};
-
-const handleDashboardStatusClick = (stKey) => {
-if (stKey === 'ALL') {
-setStatusFilter('ALL');
-setSortConfig({ key: 'seq', direction: 'asc' });
-return;
-}
-if (statusFilter === stKey) {
-setSortConfig(prev => ({
-key: 'scheduledDate',
-direction: prev.key === 'scheduledDate' && prev.direction === 'desc' ? 'asc' : 'desc'
-}));
-} else {
-setStatusFilter(stKey);
-setSortConfig({ key: 'seq', direction: 'asc' });
-}
-};
-
-const handleLoginSubmit = (e) => {
-e.preventDefault();
-setAuthNotice({ type: '', message: '' });
-const uid = loginForm.username.trim();
-const pw = loginForm.password.trim();
-
-if (uid === 'ent2103' && pw === 'ronaldono9!@') {
-const adminUser = members.find(m => m.username === 'ent2103') || INITIAL_MEMBERS[0];
-persistLoginSession(adminUser);
-return;
-}
-
-const matched = members.find(m => m.username.toLowerCase() === uid.toLowerCase());
-if (!matched) {
-setAuthNotice({ type: 'error', message: '가입된 내역이 없는 아이디입니다. 먼저 [회원가입 신청]을 진행해주세요.' });
-return;
-}
-if (matched.password !== pw) {
-setAuthNotice({ type: 'error', message: '비밀번호가 일치하지 않습니다.' });
-return;
-}
-if (matched.status === 'pending') {
-setAuthNotice({ type: 'warning', message: `[${matched.name}님] 회원가입 신청이 접수되어 현재 대표님(최고관리자) 승인 대기 중입니다.` });
-return;
-}
-if (matched.status === 'rejected') {
-setAuthNotice({ type: 'error', message: '회원가입이 반려된 계정입니다. 관리자에게 문의해주세요.' });
-return;
-}
-persistLoginSession(matched);
-};
-
-const handleSignupSubmit = async (e) => {
-e.preventDefault();
-const { username, password, name, company, department, phone } = signupForm;
-if (!username.trim() || !password.trim() || !name.trim()) {
-setAuthNotice({ type: 'error', message: '아이디, 비밀번호, 이름을 모두 입력해주세요.' });
-return;
-}
-if (members.some(m => m.username.toLowerCase() === username.trim().toLowerCase())) {
-setAuthNotice({ type: 'error', message: '이미 등록된 아이디입니다.' });
-return;
-}
-const newMem = {
-id: 'mem_' + Date.now(),
-username: username.trim(),
-password: password.trim(),
-name: name.trim(),
-company: (company || companyOptions[0] || '(주)이앤티').trim(),
-department: department.trim() || '구내공사 시공팀',
-phone: phone.trim() || '-',
-role: 'member',
-status: 'pending',
-requestedAt: new Date().toISOString().slice(0, 10)
-};
-setMembers(prev => [...prev, newMem]);
-await saveDocToCloud('members', newMem.id, newMem);
-addAuditLog('회원관리', newMem.name, `신규 회원가입 승인 요청 (아이디: ${newMem.username}, 공사업체: ${newMem.company}, 연락처: ${newMem.phone})`, newMem);
-setSignupForm({ username: '', password: '', name: '', company: companyOptions[0] || '(주)이앤티', department: '구내공사 시공팀', phone: '' });
-setLoginForm({ username: newMem.username, password: '' });
-setAuthTab('LOGIN');
-setAuthNotice({ type: 'success', message: `[${newMem.name}님] 회원가입 승인 요청이 전송되었습니다! 대표님 승인 후 로그인하실 수 있습니다.` });
-};
-
-const saveOptionsToCloud = (nextAgencies, nextCompanies, nextProducts, nextDeviceTypes = customDeviceTypes) => {
-saveDocToCloud('settings', 'options', {
-agencyOptions: nextAgencies,
-companyOptions: nextCompanies,
-productOptions: nextProducts,
-customDeviceTypes: nextDeviceTypes,
-updatedAt: Date.now()
-});
-};
-
-const handleAddAgencyOption = () => {
-const val = newAgencyInput.trim();
-if (!val) return;
-const next = allAgencyOptions.includes(val) ? agencyOptions : [...agencyOptions, val];
-setAgencyOptions(next);
-setFormData(prev => ({ ...prev, agencyName: val }));
-setNewAgencyInput('');
-setShowAddAgency(false);
-saveOptionsToCloud(next, companyOptions, productOptions);
-};
-
-const handleAddCompanyOption = () => {
-const val = newCompanyInput.trim();
-if (!val) return;
-const next = allCompanyOptions.includes(val) ? companyOptions : [...companyOptions, val];
-setCompanyOptions(next);
-setFormData(prev => ({ ...prev, company: val }));
-setNewCompanyInput('');
-setShowAddCompany(false);
-saveOptionsToCloud(agencyOptions, next, productOptions);
-};
-
-const handleAddProductOption = () => {
-const val = newProductInput.trim();
-if (!val) return;
-const next = allProductOptions.includes(val) ? productOptions : [...productOptions, val];
-setProductOptions(next);
-setFormData(prev => ({ ...prev, workType: val, unitPrice: isIptvProduct(val) ? BASE_UNIT_PRICE : 0, customAmount: '' }));
-setNewProductInput('');
-setShowAddProduct(false);
-saveOptionsToCloud(agencyOptions, companyOptions, next);
-};
-
-const handleAddWorkerFromSelect = (name) => {
-if (!name) return;
-setFormData(prev => {
-const cur = Array.isArray(prev.workers) ? prev.workers : [];
-if (cur.includes(name)) return prev;
-return { ...prev, workers: [...cur, name] };
-});
-};
-
-const handleAddCustomDayWorker = () => {
-const raw = dayWorkerInput.trim();
-if (!raw) return;
-const label = raw.includes('(일용)') ? raw : `${raw}(일용)`;
-setFormData(prev => {
-const cur = Array.isArray(prev.workers) ? prev.workers : [];
-if (cur.includes(label)) return prev;
-return { ...prev, workers: [...cur, label] };
-});
-setDayWorkerInput('');
-};
-
-const handleRemoveWorker = (name) => {
-setFormData(prev => ({ ...prev, workers: (prev.workers || []).filter(w => w !== name) }));
-};
-
-const handleDuplicateRecord = async (rec) => {
-if (!rec) return;
-const maxSeq = records.reduce((mx, r) => Math.max(mx, Number(r.seq) || 0), 0);
-const now = Date.now();
-const cloned = {
-...rec,
-id: 'rec_' + now + '_' + Math.random().toString(36).slice(2, 6),
-seq: maxSeq + 1,
-customer: `${rec.customer || '고객'} (복사)`,
-staffName: getCleanMemberName(activeMember?.name) || rec.staffName || '박국용',
-remarks: '개통예정',
-attachments: [],
-createdBy: activeMember?.username || 'ent2103',
-createdAt: now,
-updatedAt: now
-};
-setRecords(prev => [...prev, cloned]);
-await saveDocToCloud('records', cloned.id, cloned);
-addAuditLog('등록', cloned.customer, `기존 내역 복사 등록 (원본: ${rec.customer || '-'}, 상품: ${cloned.workType || '단체형IPTV'})`);
-showToast(`[${rec.customer}] 내역을 복사해 새 항목으로 등록했습니다.`);
-};
-
-const handleOpenModal = (rec = null) => {
-if (rec) {
-const activeLock = getOtherActiveLock(rec.id);
-if (activeLock) {
-setEditLockAlert({
-recordId: rec.id,
-customer: rec.customer || activeLock.customer,
-editorName: activeLock.editorName,
-editorUsername: activeLock.editorUsername,
-lockedAt: activeLock.lockedAt
-});
-return;
-}
-acquireEditLock(rec);
-}
-setShowAddAgency(false);
-setShowAddCompany(false);
-setShowAddProduct(false);
-setDayWorkerInput('');
-if (rec) {
-const linkedDevices = devices.filter(d =>
-(rec.subNumber && d.subNumber && String(d.subNumber).trim() === String(rec.subNumber).trim()) ||
-(rec.customer && d.customer && String(d.customer).trim() === String(rec.customer).trim())
-);
-const linkedIndoor = linkedDevices.find(d => String(d.deviceType || '').includes('실내'));
-const linkedOutdoor = linkedDevices.find(d => String(d.deviceType || '').includes('실외'));
-const linkedAny = linkedDevices[0];
-
-setFormData({
-...DEFAULT_FORM,
-...rec,
-agencyName: rec.agencyName || '(주)이앤티',
-company: rec.company || currentMemberCompany || '(주)이앤티',
-workType: rec.workType || '단체형IPTV',
-workers: getWorkersList(rec),
-internetLines: Number(rec.internetLines) || 0,
-iptvLines: isIptvProduct(rec.workType) ? getDisplayLines(rec) : (Number(rec.iptvLines) || 0),
-phoneLines: Number(rec.phoneLines) || 0,
-lines: getDisplayLines(rec),
-difficultLines: getDifficultLines(rec),
-unitPrice: isIptvProduct(rec.workType) ? BASE_UNIT_PRICE : (Number(rec.unitPrice) || 0),
-customAmount: rec.customAmount !== undefined ? rec.customAmount : '',
-cctvLocation: rec.cctvLocation || '실내형',
-cctvIndoorModel: rec.cctvIndoorModel || linkedIndoor?.model || linkedAny?.model || '',
-cctvIndoorMac: rec.cctvIndoorMac || linkedIndoor?.macAddress || linkedAny?.macAddress || '',
-cctvOutdoorModel: rec.cctvOutdoorModel || linkedOutdoor?.model || '',
-cctvOutdoorMac: rec.cctvOutdoorMac || linkedOutdoor?.macAddress || '',
-serviceAction: rec.serviceAction || '신규',
-attachments: Array.isArray(rec.attachments) ? rec.attachments : []
-});
-setEditingId(rec.id);
-} else {
-const nextSeq = records.length + 1;
-const loginStaffName = getCleanMemberName(activeMember?.name) || '박국용';
-setFormData({
-...DEFAULT_FORM,
-seq: nextSeq,
-agencyName: agencyOptions[0] || '(주)이앤티',
-company: isAdmin ? (companyOptions[0] || '(주)이앤티') : currentMemberCompany,
-workType: '단체형IPTV',
-staffName: loginStaffName,
-workers: [],
-subNumber: `500-${new Date().toISOString().slice(2, 7).replace('-', '')}-${String(1000 + nextSeq).slice(-4)}`,
-scheduledDate: new Date().toISOString().slice(0, 10)
-});
-setEditingId(null);
-}
-setIsModalOpen(true);
-};
-
-const handleProductChangeInForm = (nextProduct) => {
-setFormData(prev => {
-if (isIptvProduct(nextProduct)) {
-return { ...prev, workType: nextProduct, unitPrice: BASE_UNIT_PRICE, customAmount: '' };
-}
-const l = Number(prev.lines) || 1;
-const u = Number(prev.unitPrice) === BASE_UNIT_PRICE ? 0 : (Number(prev.unitPrice) || 0);
-const d = Number(prev.difficultLines) || 0;
-return {
-...prev,
-workType: nextProduct,
-lines: l,
-unitPrice: u,
-customAmount: (u > 0 || d > 0) ? (l * u) + (d * DIFFICULT_EXTRA_PRICE) : '',
-cctvLocation: isCctvProduct(nextProduct) ? (prev.cctvLocation || '실내형') : '',
-serviceAction: hasServiceActionProduct(nextProduct) ? (prev.serviceAction || '신규') : ''
-};
-});
-};
-
-const handleSubmit = async (e) => {
-e.preventDefault();
-const isIptv = isIptvProduct(formData.workType);
-const iptvCnt = Number(formData.iptvLines) || 0;
-const stdLines = isIptv ? iptvCnt : (Number(formData.lines) || 0);
-const diffLines = Math.max(0, Number(formData.difficultLines) || 0);
-const unitP = isIptv ? BASE_UNIT_PRICE : (Number(formData.unitPrice) || 0);
-const computedAmt = isIptv
-? ''
-: (formData.customAmount !== '' && formData.customAmount !== null
-? Number(formData.customAmount) || 0
-: (stdLines * unitP) + (diffLines * DIFFICULT_EXTRA_PRICE));
-
-const maxSeq = records.reduce((mx, r) => Math.max(mx, Number(r.seq) || 0), 0);
-const now = Date.now();
-const oldRec = editingId ? records.find(r => r.id === editingId) : null;
-const payload = {
-...formData,
-id: editingId || ('rec_' + now),
-seq: editingId ? (Number(formData.seq) || 1) : (maxSeq + 1),
-agencyName: formData.agencyName || '(주)이앤티',
-company: isAdmin ? (formData.company || '(주)이앤티') : currentMemberCompany,
-workType: formData.workType || '단체형IPTV',
-staffName: editingId ? formData.staffName : (getCleanMemberName(activeMember?.name) || formData.staffName),
-workers: Array.isArray(formData.workers) ? formData.workers : [],
-internetLines: isIptv ? (Number(formData.internetLines) || 0) : 0,
-iptvLines: isIptv ? iptvCnt : 0,
-phoneLines: isIptv ? (Number(formData.phoneLines) || 0) : 0,
-lines: stdLines,
-difficultLines: diffLines,
-isDifficult: diffLines > 0,
-unitPrice: unitP,
-customAmount: computedAmt,
-cctvLocation: isCctvProduct(formData.workType) ? (formData.cctvLocation || '실내형') : '',
-cctvIndoorModel: String(formData.cctvIndoorModel || '').trim(),
-cctvIndoorMac: String(formData.cctvIndoorMac || '').trim(),
-cctvOutdoorModel: String(formData.cctvOutdoorModel || '').trim(),
-cctvOutdoorMac: String(formData.cctvOutdoorMac || '').trim(),
-serviceAction: hasServiceActionProduct(formData.workType) ? (formData.serviceAction || '신규') : '',
-createdBy: activeMember?.username || 'ent2103',
-createdAt: oldRec?.createdAt || now,
-updatedAt: now
-};
-
-if (editingId) {
-setRecords(prev => prev.map(r => r.id === editingId ? payload : r));
-await saveDocToCloud('records', payload.id, payload);
-addAuditLog(
-'수정',
-payload.customer,
-`내역 수정 (상품: ${payload.workType}, 회선: ${getDisplayLines(oldRec)}→${getDisplayLines(payload)}, 진행상태: ${oldRec?.remarks || '-'}→${payload.remarks})`
-);
-} else {
-setRecords(prev => [...prev, payload]);
-await saveDocToCloud('records', payload.id, payload);
-addAuditLog(
-'등록',
-payload.customer,
-`신규 등록 (대리점: ${payload.agencyName}, 업체: ${payload.company}, 상품: ${payload.workType}, 회선: ${stdLines}, 담당: ${payload.workers.length > 0 ? payload.workers.join(',') : '미지정'})`
-);
-}
-
-// 구내공사 MAC 번호 기준 단말관리 자동 매핑
-const macSet = new Set([normalizeMac(payload.cctvIndoorMac), normalizeMac(payload.cctvOutdoorMac)].filter(Boolean));
-if (macSet.size > 0) {
-let matchedCount = 0;
-const nowStr = new Date().toLocaleString('ko-KR', { hour12: false });
-const matchedDevs = devices.filter(d => macSet.has(normalizeMac(d.macAddress)));
-for (const dev of matchedDevs) {
-const histItem = {
-action: '고객연동',
-timestamp: nowStr,
-actor: activeMember?.name || '관리자',
-detail: `구내공사 MAC 매핑 (${payload.customer} / ${payload.subNumber})`,
-manager: payload.workers.join(', ') || dev.manager || '',
-warehouse: '현장설치'
-};
-const updatedDev = {
-...dev,
-customer: payload.customer,
-subNumber: payload.subNumber,
-installedDate: payload.scheduledDate || dev.installedDate || new Date().toISOString().slice(0, 10),
-status: '출고/설치완료',
-history: [histItem, ...(dev.history || [])],
-updatedAt: Date.now()
-};
-setDevices(prev => prev.map(item => item.id === dev.id ? updatedDev : item));
-await saveDocToCloud('devices', dev.id, updatedDev);
-matchedCount++;
-}
-if (matchedCount > 0) {
-showToast(`저장 완료! 일치하는 단말 ${matchedCount}대에 고객·가입번호가 자동 매핑되었습니다.`, 3200);
-}
-}
-
-if (editingId) releaseEditLock(editingId);
-setIsModalOpen(false);
-setEditingId(null);
-};
-
-// 단말관리 등록/수정/분출/반입/삭제 핸들러
-const handleOpenDeviceModal = (dev = null, preset = null) => {
-setShowCustomDeviceType(false);
-setCustomDeviceTypeInput('');
-if (dev) {
-setDeviceForm({ ...DEFAULT_DEVICE_FORM, ...dev, history: Array.isArray(dev.history) ? dev.history : [] });
-setEditingDeviceId(dev.id);
-} else {
-setDeviceForm({
-...DEFAULT_DEVICE_FORM,
-company: isAdmin ? (preset?.company || companyOptions[0] || '(주)이앤티') : currentMemberCompany,
-customer: preset?.customer || '',
-subNumber: preset?.subNumber || '',
-installedDate: preset?.installedDate || '',
-status: preset?.customer ? '출고/설치완료' : '보유(재고)'
-});
-setEditingDeviceId(null);
-}
-setIsDeviceModalOpen(true);
-};
-
-const handleSaveDevice = async (e) => {
-e.preventDefault();
-const finalType = showCustomDeviceType ? (customDeviceTypeInput.trim() || '기타') : (deviceForm.deviceType || '기타');
-if (showCustomDeviceType && customDeviceTypeInput.trim() && !allDeviceTypeOptions.includes(finalType)) {
-const nextTypes = [...customDeviceTypes, finalType];
-setCustomDeviceTypes(nextTypes);
-saveOptionsToCloud(agencyOptions, companyOptions, productOptions, nextTypes);
-}
-const now = Date.now();
-const nowStr = new Date().toLocaleString('ko-KR', { hour12: false });
-const existing = editingDeviceId ? devices.find(d => d.id === editingDeviceId) : null;
-const histEntry = {
-action: editingDeviceId ? '정보수정' : '신규등록',
-timestamp: nowStr,
-actor: activeMember?.name || '관리자',
-detail: editingDeviceId
-? `단말 정보 수정 (상태: ${deviceForm.status}, 담당: ${deviceForm.manager || '-'})`
-: `신규 단말 등록 (${finalType} / ${deviceForm.model || '-'})`,
-manager: deviceForm.manager || '',
-warehouse: deviceForm.warehouse || ''
-};
-const payload = {
-...deviceForm,
-id: editingDeviceId || ('dev_' + now + '_' + Math.random().toString(36).slice(2, 6)),
-deviceType: finalType,
-macAddress: formatMacAddress(deviceForm.macAddress),
-company: isAdmin ? (deviceForm.company || '(주)이앤티') : currentMemberCompany,
-history: [histEntry, ...(existing?.history || deviceForm.history || [])],
-updatedAt: now
-};
-if (editingDeviceId) {
-setDevices(prev => prev.map(d => d.id === editingDeviceId ? payload : d));
-} else {
-setDevices(prev => [payload, ...prev]);
-}
-await saveDocToCloud('devices', payload.id, payload);
-addAuditLog('단말관리', payload.model || payload.macAddress || payload.deviceType, histEntry.detail);
-setIsDeviceModalOpen(false);
-setEditingDeviceId(null);
-showToast(editingDeviceId ? '단말 정보가 수정되었습니다.' : '신규 단말이 등록되었습니다.');
-};
-
-const handleQuickDeviceStatusChange = async (dev, newStatus) => {
-const nowStr = new Date().toLocaleString('ko-KR', { hour12: false });
-const histEntry = {
-action: '상태변경',
-timestamp: nowStr,
-actor: activeMember?.name || '관리자',
-detail: `상태 변경: [${dev.status}] → [${newStatus}]`,
-manager: dev.manager || '',
-warehouse: dev.warehouse || ''
-};
-const updated = { ...dev, status: newStatus, history: [histEntry, ...(dev.history || [])], updatedAt: Date.now() };
-setDevices(prev => prev.map(d => d.id === dev.id ? updated : d));
-await saveDocToCloud('devices', dev.id, updated);
-addAuditLog('단말관리', dev.model || dev.macAddress || dev.deviceType, histEntry.detail);
-};
-
-const handleOpenTransferModal = (dev, mode) => {
-setDeviceTransferModal({ device: dev, mode });
-setTransferForm({
-manager: mode === 'OUT' ? (dev.manager || allDeviceStaffOptions[0] || '') : '',
-warehouse: dev.warehouse || '광명사무실',
-status: mode === 'OUT' ? '직원보유(분출)' : '보유(재고)',
-date: new Date().toISOString().slice(0, 10),
-note: ''
-});
-};
-
-const handleSubmitDeviceTransfer = async (e) => {
-e.preventDefault();
-if (!deviceTransferModal) return;
-const { device, mode } = deviceTransferModal;
-const nowStr = new Date().toLocaleString('ko-KR', { hour12: false });
-const isOut = mode === 'OUT';
-const prevCustomerInfo = (!isOut && (device.customer || device.subNumber))
-? ` / 기존 매핑 해제(${device.customer || '-'}${device.subNumber ? ` · ${device.subNumber}` : ''})`
-: '';
-const histEntry = {
-action: isOut ? '직원분출' : '직원반입',
-timestamp: nowStr,
-actor: activeMember?.name || '관리자',
-detail: isOut
-? `[분출] 수령직원: ${transferForm.manager} / 일자: ${transferForm.date}${transferForm.note ? ` / 비고: ${transferForm.note}` : ''}`
-: `[반입·입고] 창고: ${transferForm.warehouse} / 상태: ${transferForm.status} / 일자: ${transferForm.date}${prevCustomerInfo}${transferForm.note ? ` / 비고: ${transferForm.note}` : ''}`,
-manager: isOut ? transferForm.manager : '',
-warehouse: isOut ? '직원보유' : transferForm.warehouse
-};
-const updated = {
-...device,
-status: isOut ? '직원보유(분출)' : (transferForm.status || '보유(재고)'),
-manager: isOut ? transferForm.manager : '',
-warehouse: isOut ? '직원보유' : transferForm.warehouse,
-customer: isOut ? device.customer : '',
-subNumber: isOut ? device.subNumber : '',
-installedDate: isOut ? device.installedDate : '',
-history: [histEntry, ...(device.history || [])],
-updatedAt: Date.now()
-};
-setDevices(prev => prev.map(d => d.id === device.id ? updated : d));
-await saveDocToCloud('devices', device.id, updated);
-
-// 반입 처리 시 고객(구내공사 내역) 쪽에 매핑된 MAC 번호도 자동 삭제
-if (!isOut) {
-const normDevMac = normalizeMac(device.macAddress);
-const targetRecords = records.filter(r =>
-(normDevMac && (normalizeMac(r.cctvIndoorMac) === normDevMac || normalizeMac(r.cctvOutdoorMac) === normDevMac))
-);
-for (const rec of targetRecords) {
-const clearIndoor = normDevMac && normalizeMac(rec.cctvIndoorMac) === normDevMac;
-const clearOutdoor = normDevMac && normalizeMac(rec.cctvOutdoorMac) === normDevMac;
-const updatedRec = {
-...rec,
-cctvIndoorMac: clearIndoor ? '' : rec.cctvIndoorMac,
-cctvIndoorModel: clearIndoor ? '' : rec.cctvIndoorModel,
-cctvOutdoorMac: clearOutdoor ? '' : rec.cctvOutdoorMac,
-cctvOutdoorModel: clearOutdoor ? '' : rec.cctvOutdoorModel,
-updatedAt: Date.now()
-};
-setRecords(prev => prev.map(r => r.id === rec.id ? updatedRec : r));
-await saveDocToCloud('records', rec.id, updatedRec);
-if (editingId === rec.id) {
-setFormData(prev => ({
-...prev,
-cctvIndoorMac: clearIndoor ? '' : prev.cctvIndoorMac,
-cctvIndoorModel: clearIndoor ? '' : prev.cctvIndoorModel,
-cctvOutdoorMac: clearOutdoor ? '' : prev.cctvOutdoorMac,
-cctvOutdoorModel: clearOutdoor ? '' : prev.cctvOutdoorModel
-}));
-}
-}
-}
-
-addAuditLog('단말관리', device.model || device.macAddress || device.deviceType, histEntry.detail);
-setDeviceTransferModal(null);
-showToast(isOut ? `[${transferForm.manager}] 직원에게 단말을 분출했습니다.` : `[${transferForm.warehouse}] 창고로 반입(재고 입고) 처리되고 고객·가입번호 및 고객측 MAC 번호가 삭제되었습니다.`);
-};
-
-const handleDeleteDevice = async (dev) => {
-if (!dev) return;
-setDevices(prev => prev.filter(d => d.id !== dev.id));
-await deleteDocFromCloud('devices', dev.id);
-addAuditLog('단말관리', dev.model || dev.macAddress || dev.deviceType, '단말 삭제');
-showToast('단말이 삭제되었습니다.');
-};
-
-const handleExportDevicesCSV = () => {
-const headers = ['구분', '모델명', 'S/N', 'MAC주소', '바코드', '상태', '공사업체', '보관창고', '담당자(보유직원)', '설치고객명', '가입번호', '설치일/출고일', '비고'];
-const rows = filteredDevices.map(d => [
-d.deviceType || '-', d.model || '-', d.serialNumber || '-', d.macAddress || '-', d.barcode || '-',
-d.status || '-', d.company || '-', d.warehouse || '-', d.manager || '-', d.customer || '-', d.subNumber || '-', d.installedDate || '-', d.note || ''
-]);
-const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(c => `"${String(c || '').replace(/"/g, '""')}"`).join(',')).join('\n');
-const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-const link = document.createElement('a');
-link.href = URL.createObjectURL(blob);
-link.setAttribute('download', `(주)이앤티_단말관리_현황_${new Date().toISOString().slice(0, 10)}.csv`);
-document.body.appendChild(link);
-link.click();
-document.body.removeChild(link);
-};
-
-const handleDelete = async (e) => {
-e.preventDefault();
-const validPw = activeMember?.password || 'ronaldono9!@';
-if (deletePasswordInput !== validPw && deletePasswordInput !== 'ronaldono9!@' && deletePasswordInput !== '1234') {
-setDeletePasswordError('비밀번호가 일치하지 않습니다.');
-return;
-}
-const target = records.find(r => r.id === deleteConfirmId);
-setRecords(prev => prev.filter(r => r.id !== deleteConfirmId));
-await deleteDocFromCloud('records', deleteConfirmId);
-addAuditLog('삭제', target?.customer || '고객', `단건 삭제 완료 (가입번호: ${target?.subNumber || '-'})`);
-setSelectedIds(prev => prev.filter(id => id !== deleteConfirmId));
-setDeleteConfirmId(null);
-setDeletePasswordInput('');
-setDeletePasswordError('');
-};
-
-const handleBulkDelete = async (e) => {
-e.preventDefault();
-const validPw = activeMember?.password || 'ronaldono9!@';
-if (deletePasswordInput !== validPw && deletePasswordInput !== 'ronaldono9!@' && deletePasswordInput !== '1234') {
-setDeletePasswordError('비밀번호가 일치하지 않습니다.');
-return;
-}
-const targetSet = new Set(selectedIds);
-const deletedNames = records.filter(r => targetSet.has(r.id)).map(r => r.customer).join(', ');
-setRecords(prev => prev.filter(r => !targetSet.has(r.id)));
-for (const id of selectedIds) {
-await deleteDocFromCloud('records', id);
-}
-addAuditLog('삭제', `${selectedIds.length}건 일괄삭제`, `다중 선택 일괄 삭제 완료 (대상: ${deletedNames})`);
-setSelectedIds([]);
-setBulkDeleteConfirmOpen(false);
-setDeletePasswordInput('');
-setDeletePasswordError('');
-};
-
-const handleBulkStatusChange = async (newStatus) => {
-if (selectedIds.length === 0) return;
-const targetSet = new Set(selectedIds);
-const targets = records.filter(r => targetSet.has(r.id));
-setRecords(prev => prev.map(r => targetSet.has(r.id) ? { ...r, remarks: newStatus, updatedAt: Date.now() } : r));
-for (const r of targets) {
-await saveDocToCloud('records', r.id, { remarks: newStatus, updatedAt: Date.now() });
-}
-addAuditLog('수정', `${selectedIds.length}건 일괄변경`, `선택 항목 진행상태를 [${newStatus}](으)로 일괄 변경`);
-setSelectedIds([]);
-};
-
-const handleBulkFieldsUpdate = async () => {
-if (selectedIds.length === 0) return;
-if (!bulkAgency && !bulkCompany && !bulkProduct && !bulkWorker) {
-showToast('일괄 변경할 항목(대리점명/공사업체/상품명/공사담당자)을 먼저 선택해주세요.');
-return;
-}
-const targetSet = new Set(selectedIds);
-const targets = records.filter(r => targetSet.has(r.id));
-const changesSummary = [];
-if (bulkAgency) changesSummary.push(`대리점: ${bulkAgency}`);
-if (isAdmin && bulkCompany) changesSummary.push(`공사업체: ${bulkCompany}`);
-if (bulkProduct) changesSummary.push(`상품명: ${bulkProduct}`);
-if (bulkWorker) changesSummary.push(`공사담당자: ${bulkWorker}`);
-
-const now = Date.now();
-const updatedMap = new Map();
-targets.forEach(r => {
-const next = { ...r, updatedAt: now };
-if (bulkAgency) next.agencyName = bulkAgency;
-if (isAdmin && bulkCompany) next.company = bulkCompany;
-if (bulkProduct) {
-next.workType = bulkProduct;
-if (isIptvProduct(bulkProduct)) {
-next.unitPrice = BASE_UNIT_PRICE;
-next.customAmount = '';
-}
-}
-if (bulkWorker) {
-next.workers = bulkWorker === '__CLEAR__' ? [] : [bulkWorker];
-}
-updatedMap.set(r.id, next);
-});
-
-setRecords(prev => prev.map(r => updatedMap.has(r.id) ? updatedMap.get(r.id) : r));
-for (const [, updatedRec] of updatedMap.entries()) {
-await saveDocToCloud('records', updatedRec.id, updatedRec);
-}
-addAuditLog('수정', `${selectedIds.length}건 일괄수정`, `선택 항목 일괄 수정 (${changesSummary.join(', ')})`);
-showToast(`선택한 ${selectedIds.length}건의 항목이 일괄 수정되었습니다.`);
-setBulkAgency('');
-setBulkCompany('');
-setBulkProduct('');
-setBulkWorker('');
-setSelectedIds([]);
-};
-
-const handleQuickRemarksChange = async (record, newRemarks) => {
-const activeLock = getOtherActiveLock(record.id);
-if (activeLock) {
-setEditLockAlert({
-recordId: record.id,
-customer: record.customer || activeLock.customer,
-editorName: activeLock.editorName,
-editorUsername: activeLock.editorUsername,
-lockedAt: activeLock.lockedAt
-});
-return;
-}
-setRecords(prev => prev.map(r => r.id === record.id ? { ...r, remarks: newRemarks, updatedAt: Date.now() } : r));
-await saveDocToCloud('records', record.id, { remarks: newRemarks, updatedAt: Date.now() });
-addAuditLog('수정', record.customer, `진행상태 변경: [${record.remarks}] → [${newRemarks}]`);
-};
-
-const handleSaveNotice = async (e) => {
-e.preventDefault();
-if (!noticeForm.title.trim() || !noticeForm.content.trim()) return;
-const noticeObj = editingNotice
-? { ...editingNotice, ...noticeForm, title: noticeForm.title.trim(), content: noticeForm.content.trim() }
-: {
-id: 'notice_' + Date.now(),
-title: noticeForm.title.trim(),
-content: noticeForm.content.trim(),
-isImportant: Boolean(noticeForm.isImportant),
-author: activeMember?.name || '관리자',
-createdAt: new Date().toISOString().slice(0, 10)
-};
-setNotices(prev => editingNotice ? prev.map(n => n.id === noticeObj.id ? noticeObj : n) : [noticeObj, ...prev]);
-await saveDocToCloud('notices', noticeObj.id, noticeObj);
-addAuditLog('공지', noticeObj.title, editingNotice ? '공지사항 수정' : '신규 공지사항 등록');
-setIsNoticeModalOpen(false);
-setEditingNotice(null);
-setNoticeForm({ title: '', content: '', isImportant: true });
-};
-
-const handleDeleteNotice = async (id) => {
-const target = notices.find(n => n.id === id);
-setNotices(prev => prev.filter(n => n.id !== id));
-await deleteDocFromCloud('notices', id);
-addAuditLog('공지', target?.title || '공지', '공지사항 삭제');
-};
-
-const handleMemberStatusUpdate = async (memId, status, role = null) => {
-const target = members.find(m => m.id === memId);
-if (!target) return;
-const updated = { ...target, status, role: role || target.role };
-setMembers(prev => prev.map(m => m.id === memId ? updated : m));
-await saveDocToCloud('members', updated.id, updated);
-addAuditLog('회원관리', target?.name || '-', `회원 상태 변경: ${status} (${role || target?.role})`);
-};
-
-const handleSaveEditedMember = async (e) => {
-e.preventDefault();
-if (!editingMember) return;
-setMembers(prev => prev.map(m => m.id === editingMember.id ? editingMember : m));
-await saveDocToCloud('members', editingMember.id, editingMember);
-addAuditLog('회원관리', editingMember.name, `회원 정보 수정 (공사업체: ${getMemberCompany(editingMember)}, 연락처: ${editingMember.phone})`);
-setEditingMember(null);
-};
-
-const handleCreateDirectMember = async (e) => {
-e.preventDefault();
-if (!newMemberForm.username.trim() || !newMemberForm.password.trim() || !newMemberForm.name.trim()) return;
-const created = {
-id: 'mem_' + Date.now(),
-...newMemberForm,
-company: newMemberForm.company || companyOptions[0] || '(주)이앤티',
-status: 'approved',
-requestedAt: new Date().toISOString().slice(0, 10)
-};
-setMembers(prev => [...prev, created]);
-await saveDocToCloud('members', created.id, created);
-addAuditLog('회원관리', created.name, `관리자 직권 직원 등록 (아이디: ${created.username}, 공사업체: ${created.company})`);
-setNewMemberForm({ username: '', password: '', name: '', company: companyOptions[0] || '(주)이앤티', department: '구내공사 시공팀', phone: '', role: 'member' });
-setNewMemberFormOpen(false);
-};
-
-const handleDeleteMember = async (memId) => {
-const target = members.find(m => m.id === memId);
-setMembers(prev => prev.filter(m => m.id !== memId));
-await deleteDocFromCloud('members', memId);
-addAuditLog('회원관리', target?.name || '-', `회원 계정 삭제 (아이디: ${target?.username})`);
-};
-
-const handleAttachmentUpload = async (e, record) => {
-const files = Array.from(e.target.files || []);
-e.target.value = '';
-if (!files.length || !record) return;
-setUploadingFile(true);
-const readAsDataURL = (file) => new Promise((res) => {
-const reader = new FileReader();
-reader.onload = (ev) => res({
-id: 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-name: file.name,
-size: file.size,
-category: file.type.startsWith('image/') ? 'IMAGE' : file.name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'EXCEL',
-dataUrl: ev.target.result,
-uploadedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-uploadedBy: activeMember?.name || '관리자'
-});
-reader.readAsDataURL(file);
-});
-const newItems = [];
-for (const f of files) {
-const item = await readAsDataURL(f);
-newItems.push(item);
-}
-const mergedAttachments = [...(record.attachments || []), ...newItems];
-const totalSizeEstimate = JSON.stringify(mergedAttachments).length;
-if (totalSizeEstimate > MAX_ATTACHMENT_DOC_BYTES) {
-showToast('첨부파일 총 용량이 커서 저장할 수 없습니다. (건당 500KB 이하 권장)', 3500);
-setUploadingFile(false);
-return;
-}
-setRecords(prev => prev.map(r => r.id === record.id ? { ...r, attachments: mergedAttachments, updatedAt: Date.now() } : r));
-await saveDocToCloud('records', record.id, { attachments: mergedAttachments, updatedAt: Date.now() });
-addAuditLog('수정', record.customer, `첨부파일 ${newItems.length}건 추가`);
-setUploadingFile(false);
-};
-
-const handleDeleteAttachment = async (record, attId) => {
-if (!record) return;
-const targetAtt = (record.attachments || []).find(a => a.id === attId);
-const nextAttachments = (record.attachments || []).filter(a => a.id !== attId);
-setRecords(prev => prev.map(r => r.id === record.id ? { ...r, attachments: nextAttachments, updatedAt: Date.now() } : r));
-await saveDocToCloud('records', record.id, { attachments: nextAttachments, updatedAt: Date.now() });
-addAuditLog('수정', record.customer, `첨부파일 삭제 (${targetAtt?.name || '파일'})`);
-setDeletingAttachmentId(null);
-if (previewAttachment?.id === attId) setPreviewAttachment(null);
-};
-
-const formatFileSize = (bytes) => {
-if (!bytes) return '';
-if (bytes < 1024) return `${bytes}B`;
-if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
-};
-const isImageAttachment = (att) => att?.category === 'IMAGE' || String(att?.dataUrl || '').startsWith('data:image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(att?.name || '');
-const isPdfAttachment = (att) => att?.category === 'PDF' || String(att?.dataUrl || '').startsWith('data:application/pdf') || /\.pdf$/i.test(att?.name || '');
-const activeAttachmentRecord = useMemo(() => records.find(r => r.id === attachmentModalRecordId) || null, [records, attachmentModalRecordId]);
-
-const copyTextToClipboard = (text, label = '일정 정보가') => {
-try {
-const textarea = document.createElement('textarea');
-textarea.value = text;
-textarea.style.position = 'fixed';
-textarea.style.top = '-9999px';
-textarea.style.left = '-9999px';
-document.body.appendChild(textarea);
-textarea.focus();
-textarea.select();
-const ok = document.execCommand('copy');
-document.body.removeChild(textarea);
-if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
-navigator.clipboard.writeText(text).catch(() => {});
-}
-showToast(`${label} 클립보드에 복사되었습니다.`);
-} catch (e) {
-showToast('복사에 실패했습니다. 다시 시도해주세요.');
-}
-};
-
-const formatRecordForCopy = (record) => {
-const subNo = isMasked ? maskSubNumber(record.subNumber) : (record.subNumber || '-');
-const addr = isMasked ? maskAddress(record.address) : (record.address || '-');
-return [
-`가입번호 : ${subNo}`,
-`고객명 : ${record.customer || '-'}`,
-`주소 : ${addr}`,
-`회선수 : ${getDisplayLines(record)}회선`,
-`개통예정일자 : ${record.scheduledDate || '-'}`,
-`유치점 : ${record.branch || '-'}`
-].join('\n');
-};
-
-const handleCopyRecord = (record) => copyTextToClipboard(formatRecordForCopy(record), `[${record.customer}]`);
-const handleCopyDayRecords = (dateKey, dayRecords) => {
-if (!dayRecords || dayRecords.length === 0) return;
-const combined = dayRecords.map(r => formatRecordForCopy(r)).join('\n\n------------------------\n\n');
-copyTextToClipboard(combined, `[${dateKey}] 전체 ${dayRecords.length}건이`);
-};
-
-const recordsByDate = useMemo(() => {
-const map = {};
-filteredRecords.forEach(r => {
-const key = String(r.scheduledDate || '').trim();
-if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
-if (!map[key]) map[key] = [];
-map[key].push(r);
-});
-return map;
-}, [filteredRecords]);
-
-const calendarCells = useMemo(() => {
-const { year, month } = calendarMonth;
-const firstDay = new Date(year, month, 1).getDay();
-const daysInMonth = new Date(year, month + 1, 0).getDate();
-const prevMonthDays = new Date(year, month, 0).getDate();
-const cells = [];
-for (let i = firstDay - 1; i >= 0; i--) {
-const d = prevMonthDays - i;
-const prevDate = new Date(year, month - 1, d);
-const dateKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-cells.push({ dateKey, day: d, isCurrentMonth: false });
-}
-for (let d = 1; d <= daysInMonth; d++) {
-const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-cells.push({ dateKey, day: d, isCurrentMonth: true });
-}
-const remaining = (7 - (cells.length % 7)) % 7;
-for (let d = 1; d <= remaining; d++) {
-const nextDate = new Date(year, month + 1, d);
-const dateKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-cells.push({ dateKey, day: d, isCurrentMonth: false });
-}
-return cells;
-}, [calendarMonth]);
-
-const calendarMonthRecords = useMemo(() => {
-const prefix = `${calendarMonth.year}-${String(calendarMonth.month + 1).padStart(2, '0')}`;
-return filteredRecords
-.filter(r => String(r.scheduledDate || '').startsWith(prefix))
-.sort((a, b) => String(a.scheduledDate || '').localeCompare(String(b.scheduledDate || '')));
-}, [filteredRecords, calendarMonth]);
-
-const handleChangeCalendarMonth = (delta) => {
-setCalendarMonth(prev => {
-const d = new Date(prev.year, prev.month + delta, 1);
-return { year: d.getFullYear(), month: d.getMonth() };
-});
-setSelectedCalendarDate('');
-};
-
-const handleJumpToCalendarMonth = (monthKey) => {
-const match = String(monthKey || '').match(/^(\d{4})-(\d{2})/);
-if (!match) return;
-setCalendarMonth({ year: Number(match[1]), month: Number(match[2]) - 1 });
-setSelectedCalendarDate('');
-};
-
-const handleExportCSV = () => {
-const headers = isAdmin
-? ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '정산금액', '개통예정일', '진행상태', '특이사항']
-: ['No.', '대리점명', '공사업체', '상품명', '상품세부', 'CCTV 실내형 모델명', 'CCTV 실내형 맥번호', 'CCTV 실외형 모델명', 'CCTV 실외형 맥번호', '직원명(등록자)', '공사담당자', '유치점', '유치자', '유치자연락처', '고객명', '고객연락처', '가입번호', '주소', '회선수', '난개통회선', '개통예정일', '진행상태', '특이사항'];
-const rows = filteredRecords.map((r, i) => {
-const base = [
-i + 1,
-r.agencyName || '(주)이앤티',
-r.company || '-',
-r.workType || '단체형IPTV',
-getProductSubBadge(r) || '-',
-r.cctvIndoorModel || '-',
-r.cctvIndoorMac || '-',
-r.cctvOutdoorModel || '-',
-r.cctvOutdoorMac || '-',
-r.staffName || '-',
-getWorkersList(r).join(', '),
-r.branch || '-',
-r.manager || '-',
-isMasked ? maskPhone(r.contact) : r.contact,
-r.customer,
-isMasked ? maskPhone(r.customerContact) : (r.customerContact || '-'),
-isMasked ? maskSubNumber(r.subNumber) : r.subNumber,
-isMasked ? maskAddress(r.address) : r.address,
-getDisplayLines(r),
-getDifficultLines(r)
-];
-if (isAdmin) return [...base, getRecordTotalPrice(r), r.scheduledDate, r.remarks, r.extraNote || ''];
-return [...base, r.scheduledDate, r.remarks, r.extraNote || ''];
-});
-const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(c => `"${String(c || '').replace(/"/g, '""')}"`).join(',')).join('\n');
-const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-const link = document.createElement('a');
-link.href = URL.createObjectURL(blob);
-link.setAttribute('download', `(주)이앤티_구내공사_내역_${new Date().toISOString().slice(0, 10)}.csv`);
-document.body.appendChild(link);
-link.click();
-document.body.removeChild(link);
-};
-
-const handleExportBackupJSON = () => {
-try {
-const backupPayload = {
-version: 'v8-firebase-devices',
-exportedAt: new Date().toISOString(),
-records,
-devices,
-members,
-notices,
-auditLogs,
-agencyOptions,
-companyOptions,
-productOptions,
-customDeviceTypes
-};
-const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json;charset=utf-8;' });
-const link = document.createElement('a');
-link.href = URL.createObjectURL(blob);
-link.setAttribute('download', `이앤티_데이터백업_${new Date().toISOString().slice(0, 10)}.json`);
-document.body.appendChild(link);
-link.click();
-document.body.removeChild(link);
-showToast(`전체 데이터(공사 ${records.length}건, 단말 ${devices.length}건) 백업 파일이 저장되었습니다.`);
-} catch (e) {
-showToast('백업 파일 생성 중 오류가 발생했습니다.');
-}
-};
-
-const handleImportBackupJSON = (e) => {
-const file = e.target.files?.[0];
-e.target.value = '';
-if (!file) return;
-const reader = new FileReader();
-reader.onload = async (ev) => {
-try {
-const data = JSON.parse(ev.target.result);
-const nextRecords = Array.isArray(data.records) ? data.records.filter(isNotInitialSample) : [];
-const nextDevices = Array.isArray(data.devices) ? data.devices : [];
-const nextMembers = Array.isArray(data.members) && data.members.length > 0 ? data.members : [];
-const nextNotices = Array.isArray(data.notices) ? data.notices : [];
-const nextAgencies = Array.isArray(data.agencyOptions) && data.agencyOptions.length > 0 ? data.agencyOptions : agencyOptions;
-const nextCompanies = Array.isArray(data.companyOptions) && data.companyOptions.length > 0 ? data.companyOptions : companyOptions;
-const nextProducts = Array.isArray(data.productOptions) && data.productOptions.length > 0 ? data.productOptions : productOptions;
-const nextDevTypes = Array.isArray(data.customDeviceTypes) ? data.customDeviceTypes : customDeviceTypes;
-
-if (nextRecords.length > 0) setRecords(nextRecords);
-for (const r of nextRecords) {
-const id = r.id || ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
-await saveDocToCloud('records', id, { ...r, id });
-}
-if (nextDevices.length > 0) setDevices(nextDevices);
-for (const d of nextDevices) {
-const id = d.id || ('dev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
-await saveDocToCloud('devices', id, { ...d, id });
-}
-for (const m of nextMembers) {
-const id = m.id || ('mem_' + m.username);
-await saveDocToCloud('members', id, { ...m, id });
-}
-for (const n of nextNotices) {
-const id = n.id || ('notice_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5));
-await saveDocToCloud('notices', id, { ...n, id });
-}
-setAgencyOptions(nextAgencies);
-setCompanyOptions(nextCompanies);
-setProductOptions(nextProducts);
-setCustomDeviceTypes(nextDevTypes);
-saveOptionsToCloud(nextAgencies, nextCompanies, nextProducts, nextDevTypes);
-addAuditLog('수정', '백업 복원', `JSON 백업 파일에서 공사 ${nextRecords.length}건, 단말 ${nextDevices.length}건 복원`);
-showToast(`백업 파일에서 공사 ${nextRecords.length}건, 단말 ${nextDevices.length}건을 복원했습니다.`, 3200);
-} catch (err) {
-showToast('올바른 백업 파일(.json)이 아닙니다.');
-}
-};
-reader.readAsText(file, 'utf-8');
-};
-
-const handleMigrateLegacyLocalData = async () => {
-try {
-const foundRecordsMap = new Map();
-const foundMembersMap = new Map();
-for (let i = 0; i < localStorage.length; i++) {
-const key = localStorage.key(i);
-if (!key) continue;
-const raw = localStorage.getItem(key);
-if (!raw || raw.length < 10) continue;
-try {
-const parsed = JSON.parse(raw);
-const candidateLists = [];
-if (Array.isArray(parsed)) candidateLists.push(parsed);
-if (parsed && typeof parsed === 'object') {
-if (Array.isArray(parsed.records)) candidateLists.push(parsed.records);
-if (Array.isArray(parsed.data)) candidateLists.push(parsed.data);
-if (Array.isArray(parsed.items)) candidateLists.push(parsed.items);
-if (Array.isArray(parsed.members)) {
-parsed.members.forEach(m => {
-if (m && m.username && m.username !== 'ent2103') foundMembersMap.set(m.username, m);
-});
-}
-}
-candidateLists.forEach(list => {
-list.forEach(item => {
-if (item && typeof item === 'object' && item.customer && (item.subNumber || item.scheduledDate || item.address)) {
-if (!isNotInitialSample(item)) return;
-const dedupKey = `${String(item.customer).trim()}|${String(item.subNumber || '').trim()}|${String(item.scheduledDate || '').trim()}`;
-if (!foundRecordsMap.has(dedupKey)) foundRecordsMap.set(dedupKey, item);
-}
-});
-});
-} catch (parseErr) {}
-}
-if (foundRecordsMap.size === 0 && foundMembersMap.size === 0) {
-showToast('이 브라우저에 남아있는 기존 데이터를 찾지 못했습니다. (백업 JSON/엑셀 파일을 확인해주세요)', 3800);
-return;
-}
-const existingKeys = new Set(
-records.map(r => `${String(r.customer || '').trim()}|${String(r.subNumber || '').trim()}|${String(r.scheduledDate || '').trim()}`)
-);
-let uploadedCount = 0;
-let nextSeq = records.reduce((mx, r) => Math.max(mx, Number(r.seq) || 0), 0);
-const newlyAdded = [];
-for (const [k, rec] of foundRecordsMap.entries()) {
-if (existingKeys.has(k)) continue;
-nextSeq += 1;
-const docId = rec.id && !records.some(r => r.id === rec.id)
-? rec.id
-: ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
-const cleanRec = {
-...rec,
-id: docId,
-seq: Number(rec.seq) || nextSeq,
-agencyName: rec.agencyName || '(주)이앤티',
-company: rec.company || '(주)이앤티',
-workType: rec.workType || '단체형IPTV',
-updatedAt: Date.now()
-};
-newlyAdded.push(cleanRec);
-await saveDocToCloud('records', docId, cleanRec);
-uploadedCount += 1;
-}
-for (const mem of foundMembersMap.values()) {
-if (!members.some(m => m.username === mem.username)) {
-const memId = mem.id || ('mem_' + mem.username);
-await saveDocToCloud('members', memId, { ...mem, id: memId });
-}
-}
-if (newlyAdded.length > 0) {
-setRecords(prev => [...prev, ...newlyAdded]);
-addAuditLog('등록', `기존데이터 ${uploadedCount}건 복구`, `브라우저 로컬 저장소에 남아있던 기존 데이터 ${uploadedCount}건을 클라우드 DB로 일괄 이관`);
-showToast(`기존 브라우저 데이터 ${uploadedCount}건을 클라우드 DB로 완벽히 복구했습니다!`, 3500);
-} else {
-showToast(`발견된 ${foundRecordsMap.size}건은 이미 클라우드 DB에 모두 반영되어 있습니다.`, 3000);
-}
-} catch (err) {
-console.error('Legacy migration error:', err);
-showToast('기존 데이터 복구 중 오류가 발생했습니다.');
-}
-};
-
-const toggleSelectAll = () => {
-if (selectedIds.length === filteredRecords.length && filteredRecords.length > 0) {
-setSelectedIds([]);
-} else {
-setSelectedIds(filteredRecords.map(r => r.id));
-}
-};
-
-const toggleSelectOne = (id) => {
-setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-};
-
-const handleResetFilters = () => {
-setSearchQuery('');
-setStatusFilter('ALL');
-setAgencyFilter('ALL');
-setCompanyFilter('ALL');
-setProductFilter('ALL');
-setBranchFilter('ALL');
-setWorkerFilter('ALL');
-setMonthFilter('ALL');
-setDateFilter('');
-setSortConfig({ key: 'seq', direction: 'asc' });
-setCurrentPage(1);
-};
-
-// ================= 로그인 화면 =================
+  // ===== 인증 및 세션 상태 =====
+  const [activeMember, setActiveMember] = useState(() => {
+    try {
+      const saved = localStorage.getItem('ent_active_member');
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+  const [authTab, setAuthTab] = useState('LOGIN');
+  const [authNotice, setAuthNotice] = useState({ type: '', message: '' });
+  const [loginForm, setLoginForm] = useState({ username: '', password: '' });
+  const [signupForm, setSignupForm] = useState({
+    username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: ''
+  });
+
+  // ===== 클라우드 DB 상태 =====
+  const [dbStatus, setDbStatus] = useState('connecting');
+  const [dbErrorMessage, setDbErrorMessage] = useState('');
+  const fbRef = useRef(null);
+
+  // ===== 메인 데이터 =====
+  const [records, setRecords] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ent_records') || '[]'); } catch { return []; }
+  });
+  const [devices, setDevices] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ent_devices') || '[]'); } catch { return []; }
+  });
+  const [members, setMembers] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ent_members') || '[]');
+      if (saved.length > 0) return saved;
+    } catch {}
+    return [
+      { id: 'admin_ent2103', username: 'ent2103', password: '1234', name: '박국용', company: '(주)이앤티', department: '대표/총괄', phone: '010-0000-0000', role: 'admin', status: 'approved' }
+    ];
+  });
+  const [notices, setNotices] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ent_notices') || '[]');
+      if (saved.length > 0) return saved;
+    } catch {}
+    return [
+      { id: 'notice_1', title: '[공지] (주)이앤티 구내공사 통합 전산 시스템 안내', content: '구내공사 및 단말 관리 통합 시스템입니다. 변경 사항은 실시간으로 동기화됩니다.', isImportant: true, author: '박국용', createdAt: '2026-01-01' }
+    ];
+  });
+  const [auditLogs, setAuditLogs] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ent_audit_logs') || '[]'); } catch { return []; }
+  });
+  const [editLocks, setEditLocks] = useState({});
+
+  // ===== 마스터 옵션 확장 =====
+  const [customAgencies, setCustomAgencies] = useState([]);
+  const [customCompanies, setCustomCompanies] = useState([]);
+  const [customProducts, setCustomProducts] = useState([]);
+  const [customDeviceTypes, setCustomDeviceTypes] = useState([]);
+  const [showAddAgency, setShowAddAgency] = useState(false);
+  const [showAddCompany, setShowAddCompany] = useState(false);
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [newAgencyInput, setNewAgencyInput] = useState('');
+  const [newCompanyInput, setNewCompanyInput] = useState('');
+  const [newProductInput, setNewProductInput] = useState('');
+
+  // ===== UI / 탭 / 필터 / 정렬 =====
+  const [activeTab, setActiveTab] = useState('CONSTRUCTION');
+  const [deviceSubTab, setDeviceSubTab] = useState('LIST');
+  const [viewMode, setViewMode] = useState('AUTO');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [agencyFilter, setAgencyFilter] = useState('ALL');
+  const [companyFilter, setCompanyFilter] = useState('ALL');
+  const [productFilter, setProductFilter] = useState('ALL');
+  const [branchFilter, setBranchFilter] = useState('ALL');
+  const [workerFilter, setWorkerFilter] = useState('ALL');
+  const [monthFilter, setMonthFilter] = useState('ALL');
+  const [dateFilter, setDateFilter] = useState('');
+  const [sortConfig, setSortConfig] = useState({ key: 'seq', direction: 'asc' });
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 20;
+
+  // 캘린더
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
+
+  // 선택 / 일괄수정
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkAgency, setBulkAgency] = useState('');
+  const [bulkCompany, setBulkCompany] = useState('');
+  const [bulkProduct, setBulkProduct] = useState('');
+  const [bulkWorker, setBulkWorker] = useState('');
+
+  // 모달 상태
+  const [detailRecord, setDetailRecord] = useState(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [dayWorkerInput, setDayWorkerInput] = useState('');
+  const [formData, setFormData] = useState({
+    agencyName: '(주)이앤티', company: '(주)이앤티', workType: '단체형IPTV', serviceAction: '신규',
+    cctvInstallType: '실내형',
+    staffName: '', customer: '', customerContact: '', subNumber: '', branch: '', manager: '', contact: '',
+    address: '', scheduledDate: new Date().toISOString().slice(0, 10), workers: [],
+    internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
+    unitPrice: 0, customAmount: '', remarks: '개통예정', extraNote: '',
+    cctvIndoorModel: '', cctvIndoorMac: '', cctvOutdoorModel: '', cctvOutdoorMac: ''
+  });
+
+  // 단말관리 상태
+  const [deviceSearchQuery, setDeviceSearchQuery] = useState('');
+  const [deviceTypeFilter, setDeviceTypeFilter] = useState('ALL');
+  const [deviceStatusFilter, setDeviceStatusFilter] = useState('ALL');
+  const [globalHistoryFilter, setGlobalHistoryFilter] = useState('ALL');
+  const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
+  const [editingDeviceId, setEditingDeviceId] = useState(null);
+  const [showCustomDeviceType, setShowCustomDeviceType] = useState(false);
+  const [customDeviceTypeInput, setCustomDeviceTypeInput] = useState('');
+  const [deviceForm, setDeviceForm] = useState({
+    deviceType: 'CCTV실내용', model: '', serialNumber: '', macAddress: '',
+    status: '보유(재고)', warehouse: '본사창고', company: '(주)이앤티',
+    customer: '', subNumber: '', manager: '', installedDate: '', note: ''
+  });
+  const [deviceTransferModal, setDeviceTransferModal] = useState(null);
+  const [transferForm, setTransferForm] = useState({
+    manager: '', warehouse: '본사창고', status: '보유(재고)',
+    date: new Date().toISOString().slice(0, 10), note: ''
+  });
+  const [historyModalDeviceId, setHistoryModalDeviceId] = useState(null);
+
+  // 기타 모달 상태
+  const [isMasked, setIsMasked] = useState(true);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [deletePasswordInput, setDeletePasswordInput] = useState('');
+  const [deletePasswordError, setDeletePasswordError] = useState('');
+  const [editLockAlert, setEditLockAlert] = useState(null);
+  const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
+  const [newMemberFormOpen, setNewMemberFormOpen] = useState(false);
+  const [newMemberForm, setNewMemberForm] = useState({ username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: '' });
+  const [editingMember, setEditingMember] = useState(null);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [auditFilterType, setAuditFilterType] = useState('ALL');
+  const [isNoticeModalOpen, setIsNoticeModalOpen] = useState(false);
+  const [editingNotice, setEditingNotice] = useState(null);
+  const [noticeForm, setNoticeForm] = useState({ title: '', content: '', isImportant: true });
+  const [viewingNotice, setViewingNotice] = useState(null);
+  const [attachmentModalRecordId, setAttachmentModalRecordId] = useState(null);
+  const [previewAttachment, setPreviewAttachment] = useState(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
+  const [copyToast, setCopyToast] = useState('');
+  const toastTimerRef = useRef(null);
+  const showToast = (msg) => {
+    setCopyToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setCopyToast(''), 2500);
+  };
+  const getProductSubBadge = (rec) => {
+    const parts = [];
+    if (String(rec.workType || '').toUpperCase().includes('CCTV') && rec.cctvInstallType) {
+      parts.push(rec.cctvInstallType);
+    }
+    if (rec.serviceAction) parts.push(rec.serviceAction);
+    return parts.join(' · ');
+  };
+  const nowStr = () => new Date().toLocaleString('ko-KR', { hour12: false });
+  const persistLoginSession = (member) => {
+    setActiveMember(member);
+    if (member) localStorage.setItem('ent_active_member', JSON.stringify(member));
+    else localStorage.removeItem('ent_active_member');
+  };
+  const normalizeMac = (v) => String(v || '').replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+  const formatMacAddress = (v) => {
+    const clean = String(v || '').replace(/[^a-fA-F0-9]/g, '').toUpperCase().slice(0, 12);
+    return clean.match(/.{1,2}/g)?.join(':') || '';
+  };
+  const maskPhone = (p) => {
+    if (!p) return '-';
+    const s = String(p);
+    if (s.includes('-')) {
+      const parts = s.split('-');
+      if (parts.length === 3) return `${parts[0]}-****-${parts[2]}`;
+    }
+    return s.length > 4 ? `****-${s.slice(-4)}` : '****';
+  };
+  const maskSubNumber = (s) => (s ? '****' : '-');
+  const maskAddress = (a) => {
+    if (!a) return '-';
+    const parts = String(a).split(' ');
+    return parts.slice(0, 2).join(' ') + (parts.length > 2 ? ' ***' : '');
+  };
+  const getTelHref = (p) => `tel:${String(p || '').replace(/[^0-9+]/g, '')}`;
+  const getMemberCompany = (m) => m?.company || '(주)이앤티';
+  const isAdmin = activeMember?.role === 'admin' || activeMember?.username === 'ent2103';
+  const currentMemberCompany = getMemberCompany(activeMember);
+  const isIptvProduct = (wt) => String(wt || '').toUpperCase().includes('IPTV');
+  const isNewSubscription = (r) => r === '신규청약';
+  const getDisplayLines = (rec) => Number(isIptvProduct(rec.workType) ? (rec.iptvLines ?? rec.lines ?? 0) : (rec.lines ?? 0)) || 0;
+  const getDifficultLines = (rec) => Number(rec.difficultLines || 0) || 0;
+  const getWorkersList = (rec) => Array.isArray(rec.workers) ? rec.workers : (rec.workers ? String(rec.workers).split(',').map(s => s.trim()).filter(Boolean) : []);
+  const getRecordTotalPrice = (rec) => {
+    if (rec.customAmount !== '' && rec.customAmount !== undefined && rec.customAmount !== null) return Number(rec.customAmount) || 0;
+    return (getDisplayLines(rec) * (Number(rec.unitPrice) || 0));
+  };
+  const getRemarksBadgeStyle = (st) => {
+    switch (st) {
+      case '정산완료': return 'bg-sky-100 text-sky-800 border-sky-300';
+      case '개통완료': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+      case '개통예정': return 'bg-rose-100 text-rose-800 border-rose-300';
+      case '개통대기': return 'bg-orange-100 text-orange-800 border-orange-300';
+      case '신규청약': return 'bg-purple-100 text-purple-800 border-purple-300';
+      case '보류': return 'bg-amber-100 text-amber-800 border-amber-300';
+      case '취소': return 'bg-slate-200 text-slate-600 border-slate-300';
+      default: return 'bg-slate-100 text-slate-700 border-slate-300';
+    }
+  };
+  const getDeviceStatusBadgeStyle = (st) => {
+    switch (st) {
+      case '보유(재고)': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+      case '직원분출': return 'bg-violet-100 text-violet-800 border-violet-300';
+      case '출고/설치완료': return 'bg-blue-100 text-blue-800 border-blue-300';
+      case '회수': return 'bg-amber-100 text-amber-800 border-amber-300';
+      case 'A/S(불량)': return 'bg-rose-100 text-rose-800 border-rose-300';
+      case '폐기': return 'bg-slate-200 text-slate-600 border-slate-300';
+      default: return 'bg-slate-100 text-slate-700 border-slate-300';
+    }
+  };
+  const formatMonthLabel = (m) => {
+    if (m === 'UNDECIDED') return '미정';
+    const [y, mo] = String(m).split('-');
+    return mo ? `${y}년 ${Number(mo)}월` : m;
+  };
+  const formatFileSize = (bytes) => {
+    const b = Number(bytes) || 0;
+    if (b < 1024) return `${b}B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)}KB`;
+    return `${(b / (1024 * 1024)).toFixed(1)}MB`;
+  };
+  const isImageAttachment = (att) => String(att?.type || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(att?.name || '');
+  const isPdfAttachment = (att) => String(att?.type || '') === 'application/pdf' || /\.pdf$/i.test(att?.name || '');
+
+  // ===== 로컬 저장 동기화 =====
+  useEffect(() => { localStorage.setItem('ent_records', JSON.stringify(records)); }, [records]);
+  useEffect(() => { localStorage.setItem('ent_devices', JSON.stringify(devices)); }, [devices]);
+  useEffect(() => { localStorage.setItem('ent_members', JSON.stringify(members)); }, [members]);
+  useEffect(() => { localStorage.setItem('ent_notices', JSON.stringify(notices)); }, [notices]);
+  useEffect(() => { localStorage.setItem('ent_audit_logs', JSON.stringify(auditLogs)); }, [auditLogs]);
+
+  // ===== Firebase 실시간 연동 =====
+  useEffect(() => {
+    let unsubs = [];
+    let isMounted = true;
+    const initFB = () => {
+      const sdk = window.__ENT_FB_SDK__;
+      if (!sdk || !window.__firebase_config) return;
+      try {
+        const app = sdk.initializeApp(window.__firebase_config);
+        const auth = sdk.getAuth(app);
+        const db = sdk.getFirestore(app);
+        fbRef.current = { sdk, db, appId: window.__app_id || 'ent-iptv-19c2b' };
+        const base = `artifacts/${fbRef.current.appId}/public/data`;
+
+        const startListeners = () => {
+          if (!isMounted) return;
+          const bind = (colName, setter) => {
+            const u = sdk.onSnapshot(
+              sdk.collection(db, `${base}/${colName}`),
+              (snap) => {
+                const list = [];
+                snap.forEach(d => list.push({ ...d.data(), id: d.id }));
+                if (list.length > 0 || colName !== 'members') setter(list);
+                setDbStatus('connected');
+                setDbErrorMessage('');
+              },
+              (err) => {
+                setDbStatus('error');
+                setDbErrorMessage(err?.message || 'Firebase 연결 오류 (로컬 모드로 동작 중)');
+              }
+            );
+            unsubs.push(u);
+          };
+          bind('records', setRecords);
+          bind('devices', setDevices);
+          bind('members', setMembers);
+          bind('notices', setNotices);
+          bind('auditLogs', setAuditLogs);
+        };
+
+        sdk.signInAnonymously(auth)
+          .then(() => startListeners())
+          .catch(() => startListeners());
+      } catch (e) {
+        setDbStatus('error');
+        setDbErrorMessage(e?.message || '로컬 모드로 동작 중');
+      }
+    };
+    if (window.__ENT_FB_READY__) initFB();
+    else window.addEventListener('ent-firebase-ready', initFB, { once: true });
+    return () => {
+      isMounted = false;
+      unsubs.forEach(u => u && u());
+    };
+  }, []);
+
+  const saveDocToCloud = async (colName, id, data) => {
+    if (!fbRef.current) return;
+    try {
+      const { sdk, db, appId } = fbRef.current;
+      await sdk.setDoc(sdk.doc(db, `artifacts/${appId}/public/data/${colName}`, id), data, { merge: true });
+    } catch {}
+  };
+  const deleteDocFromCloud = async (colName, id) => {
+    if (!fbRef.current) return;
+    try {
+      const { sdk, db, appId } = fbRef.current;
+      await sdk.deleteDoc(sdk.doc(db, `artifacts/${appId}/public/data/${colName}`, id));
+    } catch {}
+  };
+
+  const addAuditLog = (actionType, targetCustomer, detail) => {
+    const newLog = {
+      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: nowStr(),
+      actorName: activeMember?.name || '미확인',
+      actorId: activeMember?.username || '-',
+      actionType,
+      targetCustomer,
+      detail
+    };
+    setAuditLogs(prev => [newLog, ...prev].slice(0, 300));
+    saveDocToCloud('auditLogs', newLog.id, newLog);
+  };
+
+  // ===== 옵션 목록 =====
+  const allAgencyOptions = useMemo(() => [...new Set([...DEFAULT_AGENCY_LIST, ...customAgencies, ...records.map(r => r.agencyName).filter(Boolean)])], [customAgencies, records]);
+  const allCompanyOptions = useMemo(() => [...new Set([...DEFAULT_COMPANY_LIST, ...customCompanies, ...records.map(r => r.company).filter(Boolean)])], [customCompanies, records]);
+  const allProductOptions = useMemo(() => [...new Set([...DEFAULT_PRODUCT_LIST, ...customProducts, ...records.map(r => r.workType).filter(Boolean)])], [customProducts, records]);
+  const allDeviceTypeOptions = useMemo(() => [...new Set([...DEVICE_TYPE_LIST, ...customDeviceTypes, ...devices.map(d => d.deviceType).filter(Boolean)])], [customDeviceTypes, devices]);
+  const allDeviceStaffOptions = useMemo(() => [...new Set([...STAFF_LIST, ...members.filter(m => m.status === 'approved').map(m => m.name).filter(Boolean)])], [members]);
+  const modalStaffOptions = useMemo(() => COMPANY_STAFF_MAP[formData.company] || allDeviceStaffOptions, [formData.company, allDeviceStaffOptions]);
+  const pendingMembers = useMemo(() => members.filter(m => m.status === 'pending'), [members]);
+
+  // ===== 권한 기준 기본 레코드 =====
+  const scopedRecords = useMemo(() => isAdmin ? records : records.filter(r => (r.company || '(주)이앤티') === currentMemberCompany), [records, isAdmin, currentMemberCompany]);
+  const branchList = useMemo(() => [...new Set(scopedRecords.map(r => r.branch).filter(Boolean))], [scopedRecords]);
+  const workerList = useMemo(() => [...new Set(scopedRecords.flatMap(r => getWorkersList(r)))], [scopedRecords]);
+  const monthList = useMemo(() => {
+    const set = new Set(scopedRecords.map(r => r.scheduledDate ? String(r.scheduledDate).slice(0, 7) : 'UNDECIDED'));
+    return [...set].sort().reverse();
+  }, [scopedRecords]);
+
+  // ===== 상품별 / 상태별 요약 =====
+  const productSummary = useMemo(() => {
+    const list = [{ key: 'ALL', label: '전체 상품', count: scopedRecords.length, lines: scopedRecords.reduce((a, r) => a + getDisplayLines(r), 0), amount: scopedRecords.reduce((a, r) => a + getRecordTotalPrice(r), 0) }];
+    allProductOptions.forEach(p => {
+      const sub = scopedRecords.filter(r => (r.workType || '단체형IPTV') === p);
+      list.push({ key: p, label: p, count: sub.length, lines: sub.reduce((a, r) => a + getDisplayLines(r), 0), amount: sub.reduce((a, r) => a + getRecordTotalPrice(r), 0) });
+    });
+    return list;
+  }, [scopedRecords, allProductOptions]);
+
+  const summary = useMemo(() => {
+    const base = productFilter === 'ALL' ? scopedRecords : scopedRecords.filter(r => (r.workType || '단체형IPTV') === productFilter);
+    const map = { ALL: { count: base.length, lines: base.reduce((a, r) => a + getDisplayLines(r), 0), amount: base.reduce((a, r) => a + getRecordTotalPrice(r), 0) } };
+    REMARKS_STATUS_LIST.forEach(st => {
+      const sub = base.filter(r => (r.remarks || '개통예정') === st);
+      map[st] = { count: sub.length, lines: sub.reduce((a, r) => a + getDisplayLines(r), 0), amount: sub.reduce((a, r) => a + getRecordTotalPrice(r), 0) };
+    });
+    return map;
+  }, [scopedRecords, productFilter]);
+
+  // ===== 필터 및 정렬된 구내공사 리스트 =====
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = scopedRecords.filter(r => {
+      if (statusFilter !== 'ALL' && (r.remarks || '개통예정') !== statusFilter) return false;
+      if (agencyFilter !== 'ALL' && (r.agencyName || '(주)이앤티') !== agencyFilter) return false;
+      if (companyFilter !== 'ALL' && (r.company || '') !== companyFilter) return false;
+      if (productFilter !== 'ALL' && (r.workType || '단체형IPTV') !== productFilter) return false;
+      if (branchFilter !== 'ALL' && (r.branch || '') !== branchFilter) return false;
+      if (workerFilter !== 'ALL' && !getWorkersList(r).includes(workerFilter)) return false;
+      if (monthFilter !== 'ALL') {
+        const mk = r.scheduledDate ? String(r.scheduledDate).slice(0, 7) : 'UNDECIDED';
+        if (mk !== monthFilter) return false;
+      }
+      if (dateFilter && r.scheduledDate !== dateFilter) return false;
+      if (q) {
+        const hay = [r.customer, r.customerContact, r.subNumber, r.address, r.branch, r.manager, r.remarks, r.scheduledDate, r.workType, r.company, r.agencyName, r.cctvIndoorMac, r.cctvOutdoorMac, ...getWorkersList(r)].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return list.sort((a, b) => {
+      const dir = sortConfig.direction === 'asc' ? 1 : -1;
+      if (sortConfig.key === 'seq') {
+        const sa = Number(a.seq) || 0, sb = Number(b.seq) || 0;
+        if (sa !== sb) return (sa - sb) * dir;
+        return String(a.createdAt || a.id).localeCompare(String(b.createdAt || b.id)) * dir;
+      }
+      if (sortConfig.key === 'lines') return (getDisplayLines(a) - getDisplayLines(b)) * dir;
+      if (sortConfig.key === 'totalPrice') return (getRecordTotalPrice(a) - getRecordTotalPrice(b)) * dir;
+      return String(a[sortConfig.key] || '').localeCompare(String(b[sortConfig.key] || '')) * dir;
+    });
+  }, [scopedRecords, statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, searchQuery, sortConfig]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedRecords = useMemo(() => filteredRecords.slice((safeCurrentPage - 1) * ITEMS_PER_PAGE, safeCurrentPage * ITEMS_PER_PAGE), [filteredRecords, safeCurrentPage]);
+
+  // ===== 캘린더 =====
+  const recordsByDate = useMemo(() => {
+    const map = {};
+    filteredRecords.forEach(r => {
+      if (!r.scheduledDate) return;
+      if (!map[r.scheduledDate]) map[r.scheduledDate] = [];
+      map[r.scheduledDate].push(r);
+    });
+    return map;
+  }, [filteredRecords]);
+  const calendarCells = useMemo(() => {
+    const first = new Date(calendarMonth.year, calendarMonth.month, 1);
+    const startDay = first.getDay();
+    const daysInMonth = new Date(calendarMonth.year, calendarMonth.month + 1, 0).getDate();
+    const cells = [];
+    for (let i = startDay - 1; i >= 0; i--) {
+      const d = new Date(calendarMonth.year, calendarMonth.month, -i);
+      cells.push({ day: d.getDate(), dateKey: d.toISOString().slice(0, 10), isCurrentMonth: false });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateKey = `${calendarMonth.year}-${String(calendarMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      cells.push({ day, dateKey, isCurrentMonth: true });
+    }
+    while (cells.length % 7 !== 0) {
+      const nextDay = cells.length - startDay - daysInMonth + 1;
+      const d = new Date(calendarMonth.year, calendarMonth.month + 1, nextDay);
+      cells.push({ day: d.getDate(), dateKey: d.toISOString().slice(0, 10), isCurrentMonth: false });
+    }
+    return cells;
+  }, [calendarMonth]);
+
+  // ===== 단말관리 요약 및 필터 =====
+  const deviceSummary = useMemo(() => {
+    const byStatus = {};
+    DEVICE_STATUS_LIST.forEach(s => { byStatus[s] = 0; });
+    const byType = {};
+    allDeviceTypeOptions.forEach(t => { byType[t] = 0; });
+    devices.forEach(d => {
+      byStatus[d.status || '보유(재고)'] = (byStatus[d.status || '보유(재고)'] || 0) + 1;
+      byType[d.deviceType || '기타'] = (byType[d.deviceType || '기타'] || 0) + 1;
+    });
+    return { total: devices.length, byStatus, byType };
+  }, [devices, allDeviceTypeOptions]);
+
+  const filteredDevices = useMemo(() => {
+    const q = deviceSearchQuery.trim().toLowerCase();
+    return devices.filter(d => {
+      if (deviceStatusFilter !== 'ALL' && (d.status || '보유(재고)') !== deviceStatusFilter) return false;
+      if (deviceTypeFilter !== 'ALL' && (d.deviceType || '기타') !== deviceTypeFilter) return false;
+      if (q) {
+        const hay = [d.deviceType, d.model, d.serialNumber, d.macAddress, d.customer, d.subNumber, d.manager, d.warehouse, d.note].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [devices, deviceStatusFilter, deviceTypeFilter, deviceSearchQuery]);
+
+  const devicesByStaff = useMemo(() => {
+    const map = {};
+    devices.filter(d => d.manager).forEach(d => {
+      if (!map[d.manager]) map[d.manager] = [];
+      map[d.manager].push(d);
+    });
+    return Object.entries(map).sort((a, b) => b[1].length - a[1].length);
+  }, [devices]);
+
+  const allDeviceHistories = useMemo(() => {
+    const list = [];
+    devices.forEach(d => {
+      (d.history || []).forEach((h, i) => {
+        if (globalHistoryFilter !== 'ALL' && h.action !== globalHistoryFilter) return;
+        list.push({ ...h, key: `${d.id}_${i}`, deviceType: d.deviceType, model: d.model, macAddress: d.macAddress, serialNumber: d.serialNumber });
+      });
+    });
+    return list.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+  }, [devices, globalHistoryFilter]);
+
+  const activeAttachmentRecord = useMemo(() => records.find(r => r.id === attachmentModalRecordId) || null, [records, attachmentModalRecordId]);
+  const activeHistoryDevice = useMemo(() => devices.find(d => d.id === historyModalDeviceId) || null, [devices, historyModalDeviceId]);
+
+  // ===== 인증 핸들러 =====
+  const handleLoginSubmit = (e) => {
+    e.preventDefault();
+    const u = loginForm.username.trim();
+    const p = loginForm.password;
+    const found = members.find(m => m.username === u && m.password === p);
+    if (!found) {
+      setAuthNotice({ type: 'error', message: '아이디 또는 비밀번호가 일치하지 않습니다.' });
+      return;
+    }
+    if (found.status !== 'approved') {
+      setAuthNotice({ type: 'warning', message: '관리자 승인 대기 중인 계정입니다.' });
+      return;
+    }
+    persistLoginSession(found);
+    setAuthNotice({ type: '', message: '' });
+  };
+
+  const handleSignupSubmit = async (e) => {
+    e.preventDefault();
+    if (members.some(m => m.username === signupForm.username.trim())) {
+      setAuthNotice({ type: 'error', message: '이미 등록된 아이디입니다.' });
+      return;
+    }
+    const nm = {
+      id: `mem_${Date.now()}`,
+      ...signupForm,
+      username: signupForm.username.trim(),
+      role: 'member',
+      status: 'pending',
+      createdAt: nowStr()
+    };
+    setMembers(prev => [...prev, nm]);
+    await saveDocToCloud('members', nm.id, nm);
+    setAuthNotice({ type: 'success', message: '회원가입 신청이 완료되었습니다. 관리자 승인 후 접속할 수 있습니다.' });
+    setAuthTab('LOGIN');
+  };
+
+  // ===== 편집 잠금 =====
+  const getOtherActiveLock = (id) => {
+    const lock = editLocks[id];
+    if (!lock || lock.editorUsername === activeMember?.username) return null;
+    return lock;
+  };
+  const releaseEditLock = (id) => {
+    setEditLocks(prev => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  // ===== 정렬 / 필터 / 복사 =====
+  const handleSort = (key) => setSortConfig(prev => ({ key, direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc' }));
+  const renderSortIndicator = (key) => sortConfig.key === key ? (sortConfig.direction === 'asc' ? ' ▲' : ' ▼') : '';
+  const handleDashboardStatusClick = (st) => {
+    if (statusFilter === st && st !== 'ALL') {
+      setSortConfig(prev => prev.key === 'scheduledDate' ? { key: 'scheduledDate', direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { key: 'scheduledDate', direction: 'asc' });
+    } else {
+      setStatusFilter(st);
+      setSortConfig({ key: 'seq', direction: 'asc' });
+    }
+    setCurrentPage(1);
+  };
+  const handleResetFilters = () => {
+    setSearchQuery(''); setStatusFilter('ALL'); setAgencyFilter('ALL'); setCompanyFilter('ALL');
+    setProductFilter('ALL'); setBranchFilter('ALL'); setWorkerFilter('ALL'); setMonthFilter('ALL');
+    setDateFilter(''); setSortConfig({ key: 'seq', direction: 'asc' }); setCurrentPage(1);
+  };
+  const handleChangeCalendarMonth = (delta) => {
+    setCalendarMonth(prev => {
+      const d = new Date(prev.year, prev.month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
+    });
+  };
+  const handleJumpToCalendarMonth = (mKey) => {
+    const [y, m] = String(mKey).split('-').map(Number);
+    if (y && m) setCalendarMonth({ year: y, month: m - 1 });
+  };
+  const copyText = (text, msg) => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast(msg || '클립보드에 복사되었습니다.');
+  };
+  const handleCopyRecord = (rec) => {
+    copyText(`[${rec.customer}] 가입번호:${rec.subNumber || '-'} / 주소:${rec.address || '-'} / 회선수:${getDisplayLines(rec)}회선 / 개통예정:${rec.scheduledDate || '-'}`, '고객 일정 정보가 복사되었습니다.');
+  };
+  const handleCopyDayRecords = (dateKey, dayRecords) => {
+    const txt = `[${dateKey} 일정 ${dayRecords.length}건]\n` + dayRecords.map(r => `- ${r.customer} (${r.subNumber || '-'}) / ${getDisplayLines(r)}회선`).join('\n');
+    copyText(txt, `${dateKey} 일정이 복사되었습니다.`);
+  };
+
+  // ===== 구내공사 CRUD =====
+  const handleAddAgencyOption = () => {
+    const v = newAgencyInput.trim();
+    if (!v) return;
+    setCustomAgencies(prev => [...new Set([...prev, v])]);
+    setFormData(prev => ({ ...prev, agencyName: v }));
+    setNewAgencyInput(''); setShowAddAgency(false);
+  };
+  const handleAddCompanyOption = () => {
+    const v = newCompanyInput.trim();
+    if (!v) return;
+    setCustomCompanies(prev => [...new Set([...prev, v])]);
+    setFormData(prev => ({ ...prev, company: v }));
+    setNewCompanyInput(''); setShowAddCompany(false);
+  };
+  const handleAddProductOption = () => {
+    const v = newProductInput.trim();
+    if (!v) return;
+    setCustomProducts(prev => [...new Set([...prev, v])]);
+    setFormData(prev => ({ ...prev, workType: v }));
+    setNewProductInput(''); setShowAddProduct(false);
+  };
+  const handleProductChangeInForm = (wt) => setFormData(prev => ({ ...prev, workType: wt }));
+  const handleAddWorkerFromSelect = (w) => {
+    if (!w) return;
+    setFormData(prev => ({ ...prev, workers: [...new Set([...(prev.workers || []), w])] }));
+  };
+  const handleAddCustomDayWorker = () => {
+    const v = dayWorkerInput.trim();
+    if (!v) return;
+    setFormData(prev => ({ ...prev, workers: [...new Set([...(prev.workers || []), `${v}(일용)`])] }));
+    setDayWorkerInput('');
+  };
+  const handleRemoveWorker = (w) => setFormData(prev => ({ ...prev, workers: (prev.workers || []).filter(x => x !== w) }));
+
+  const handleOpenModal = (rec = null) => {
+    if (rec) {
+      const lock = getOtherActiveLock(rec.id);
+      if (lock) {
+        setEditLockAlert({ recordId: rec.id, customer: rec.customer, editorName: lock.editorName, editorUsername: lock.editorUsername, lockedAt: lock.lockedAt });
+        return;
+      }
+      setEditLocks(prev => ({ ...prev, [rec.id]: { editorName: activeMember?.name, editorUsername: activeMember?.username, lockedAt: nowStr() } }));
+      setEditingId(rec.id);
+      const linkedDevs = devices.filter(d =>
+        (rec.subNumber && d.subNumber === rec.subNumber) ||
+        (rec.customer && d.customer === rec.customer)
+      );
+      setFormData({
+        agencyName: '(주)이앤티', company: currentMemberCompany, workType: '단체형IPTV', serviceAction: '신규',
+        cctvInstallType: '실내형',
+        staffName: activeMember?.name || '', customer: '', customerContact: '', subNumber: '', branch: '', manager: '', contact: '',
+        address: '', scheduledDate: new Date().toISOString().slice(0, 10), workers: [],
+        internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
+        unitPrice: 0, customAmount: '', remarks: '개통예정', extraNote: '',
+        cctvIndoorModel: '', cctvIndoorMac: '', cctvOutdoorModel: '', cctvOutdoorMac: '',
+        ...rec,
+        cctvInstallType: rec.cctvInstallType || '실내형',
+        cctvIndoorMac: rec.cctvIndoorMac || linkedDevs[0]?.macAddress || '',
+        cctvIndoorModel: rec.cctvIndoorModel || linkedDevs[0]?.model || '',
+        cctvOutdoorMac: rec.cctvOutdoorMac || linkedDevs[1]?.macAddress || '',
+        cctvOutdoorModel: rec.cctvOutdoorModel || linkedDevs[1]?.model || '',
+        workers: getWorkersList(rec)
+      });
+    } else {
+      setEditingId(null);
+      setFormData({
+        agencyName: '(주)이앤티', company: isAdmin ? '(주)이앤티' : currentMemberCompany, workType: '단체형IPTV', serviceAction: '신규',
+        cctvInstallType: '실내형',
+        staffName: activeMember?.name || '', customer: '', customerContact: '', subNumber: '', branch: '', manager: '', contact: '',
+        address: '', scheduledDate: new Date().toISOString().slice(0, 10), workers: [],
+        internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
+        unitPrice: 0, customAmount: '', remarks: '개통예정', extraNote: '',
+        cctvIndoorModel: '', cctvIndoorMac: '', cctvOutdoorModel: '', cctvOutdoorMac: ''
+      });
+    }
+    setIsModalOpen(true);
+  };
+  const handleCloseEditModal = () => {
+    if (editingId) releaseEditLock(editingId);
+    setIsModalOpen(false);
+    setEditingId(null);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const id = editingId || `rec_${Date.now()}`;
+    const existing = editingId ? records.find(r => r.id === editingId) : null;
+    const nextSeq = existing?.seq || (records.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1);
+    const payload = {
+      ...formData,
+      id,
+      seq: nextSeq,
+      createdAt: existing?.createdAt || nowStr(),
+      updatedAt: nowStr(),
+      attachments: existing?.attachments || []
+    };
+    setRecords(prev => editingId ? prev.map(r => r.id === editingId ? payload : r) : [...prev, payload]);
+    await saveDocToCloud('records', id, payload);
+
+    // MAC 주소 기준 단말관리 자동 매핑
+    const macSet = [normalizeMac(payload.cctvIndoorMac), normalizeMac(payload.cctvOutdoorMac)].filter(m => m.length >= 6);
+    if (macSet.length > 0) {
+      const action = payload.serviceAction || '신규';
+      const nextDevices = devices.map(d => {
+        if (!macSet.includes(normalizeMac(d.macAddress))) return d;
+        const isRetrieve = action === '해지회수';
+        const updatedDev = {
+          ...d,
+          status: isRetrieve ? '회수' : '출고/설치완료',
+          customer: isRetrieve ? '' : payload.customer,
+          subNumber: isRetrieve ? '' : payload.subNumber,
+          installedDate: isRetrieve ? '' : payload.scheduledDate,
+          history: [
+            { timestamp: nowStr(), action: '고객연동', actor: activeMember?.name || '시스템', detail: `${action} 처리 (${payload.customer} / ${payload.subNumber || '-'})` },
+            ...(d.history || [])
+          ]
+        };
+        saveDocToCloud('devices', d.id, updatedDev);
+        return updatedDev;
+      });
+      setDevices(nextDevices);
+    }
+
+    addAuditLog(editingId ? '수정' : '등록', payload.customer, `${payload.workType} (${payload.serviceAction || '신규'}) 저장`);
+    showToast(editingId ? '구내공사 내역이 수정되었습니다.' : '신규 구내공사 내역이 등록되었습니다.');
+    handleCloseEditModal();
+  };
+
+  const handleDuplicateRecord = async (rec) => {
+    const id = `rec_${Date.now()}`;
+    const nextSeq = records.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
+    const copy = { ...rec, id, seq: nextSeq, customer: `${rec.customer} (복사)`, createdAt: nowStr(), updatedAt: nowStr() };
+    setRecords(prev => [...prev, copy]);
+    await saveDocToCloud('records', id, copy);
+    addAuditLog('등록', copy.customer, '기존 내역 복제 등록');
+    showToast('내역이 복제 등록되었습니다.');
+  };
+
+  const handleQuickRemarksChange = async (rec, newStatus) => {
+    const updated = { ...rec, remarks: newStatus, updatedAt: nowStr() };
+    setRecords(prev => prev.map(r => r.id === rec.id ? updated : r));
+    await saveDocToCloud('records', rec.id, updated);
+    addAuditLog('수정', rec.customer, `진행상태 변경: ${rec.remarks} → ${newStatus}`);
+    showToast(`진행상태가 [${newStatus}]로 변경되었습니다.`);
+  };
+
+  const handleDelete = async (e) => {
+    e.preventDefault();
+    if (deletePasswordInput !== 'ronaldono9!@' && deletePasswordInput !== '1234') {
+      setDeletePasswordError('비밀번호가 일치하지 않습니다.');
+      return;
+    }
+    const target = records.find(r => r.id === deleteConfirmId);
+    setRecords(prev => prev.filter(r => r.id !== deleteConfirmId));
+    await deleteDocFromCloud('records', deleteConfirmId);
+    if (target) addAuditLog('삭제', target.customer, '단건 삭제');
+    setDeleteConfirmId(null);
+    showToast('삭제되었습니다.');
+  };
+
+  const handleBulkDelete = async (e) => {
+    e.preventDefault();
+    if (deletePasswordInput !== 'ronaldono9!@' && deletePasswordInput !== '1234') {
+      setDeletePasswordError('비밀번호가 일치하지 않습니다.');
+      return;
+    }
+    for (const id of selectedIds) await deleteDocFromCloud('records', id);
+    setRecords(prev => prev.filter(r => !selectedIds.includes(r.id)));
+    addAuditLog('삭제', `${selectedIds.length}건`, '선택 일괄 삭제');
+    setSelectedIds([]);
+    setBulkDeleteConfirmOpen(false);
+    showToast('선택한 내역이 일괄 삭제되었습니다.');
+  };
+
+  const toggleSelectAll = () => setSelectedIds(selectedIds.length === filteredRecords.length ? [] : filteredRecords.map(r => r.id));
+  const toggleSelectOne = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
+  const handleBulkStatusChange = async (st) => {
+    const updatedList = records.map(r => selectedIds.includes(r.id) ? { ...r, remarks: st, updatedAt: nowStr() } : r);
+    setRecords(updatedList);
+    for (const id of selectedIds) {
+      const rec = updatedList.find(r => r.id === id);
+      if (rec) await saveDocToCloud('records', id, rec);
+    }
+    showToast(`${selectedIds.length}건이 [${st}]로 변경되었습니다.`);
+  };
+
+  const handleBulkFieldsUpdate = async () => {
+    const updatedList = records.map(r => {
+      if (!selectedIds.includes(r.id)) return r;
+      const next = { ...r, updatedAt: nowStr() };
+      if (bulkAgency) next.agencyName = bulkAgency;
+      if (bulkCompany) next.company = bulkCompany;
+      if (bulkProduct) next.workType = bulkProduct;
+      if (bulkWorker === '__CLEAR__') next.workers = [];
+      else if (bulkWorker) next.workers = [bulkWorker];
+      return next;
+    });
+    setRecords(updatedList);
+    for (const id of selectedIds) {
+      const rec = updatedList.find(r => r.id === id);
+      if (rec) await saveDocToCloud('records', id, rec);
+    }
+    showToast(`${selectedIds.length}건 일괄 수정이 적용되었습니다.`);
+  };
+
+  // ===== 단말관리 CRUD =====
+  const handleOpenDeviceModal = (dev = null, preset = null) => {
+    setShowCustomDeviceType(false);
+    setCustomDeviceTypeInput('');
+    if (dev) {
+      setEditingDeviceId(dev.id);
+      setDeviceForm({ ...dev });
+    } else {
+      setEditingDeviceId(null);
+      setDeviceForm({
+        deviceType: 'CCTV실내용', model: '', serialNumber: '', macAddress: '',
+        status: preset ? '출고/설치완료' : '보유(재고)', warehouse: '본사창고',
+        company: preset?.company || currentMemberCompany,
+        customer: preset?.customer || '', subNumber: preset?.subNumber || '',
+        manager: '', installedDate: preset?.installedDate || '', note: ''
+      });
+    }
+    setIsDeviceModalOpen(true);
+  };
+
+  const handleSaveDevice = async (e) => {
+    e.preventDefault();
+    const dType = showCustomDeviceType ? customDeviceTypeInput.trim() : deviceForm.deviceType;
+    if (showCustomDeviceType && dType) setCustomDeviceTypes(prev => [...new Set([...prev, dType])]);
+    const id = editingDeviceId || `dev_${Date.now()}`;
+    const existing = editingDeviceId ? devices.find(d => d.id === editingDeviceId) : null;
+    const payload = {
+      ...deviceForm,
+      deviceType: dType || '기타',
+      id,
+      history: [
+        { timestamp: nowStr(), action: editingDeviceId ? '정보수정' : '신규등록', actor: activeMember?.name || '미확인', detail: `${dType || '기타'} / ${deviceForm.model || '-'} / ${deviceForm.status}` },
+        ...(existing?.history || [])
+      ]
+    };
+    setDevices(prev => editingDeviceId ? prev.map(d => d.id === editingDeviceId ? payload : d) : [payload, ...prev]);
+    await saveDocToCloud('devices', id, payload);
+    addAuditLog('단말관리', payload.macAddress || payload.serialNumber || payload.model, editingDeviceId ? '단말 정보 수정' : '신규 단말 등록');
+    setIsDeviceModalOpen(false);
+    showToast(editingDeviceId ? '단말 정보가 수정되었습니다.' : '신규 단말이 등록되었습니다.');
+  };
+
+  const handleQuickDeviceStatusChange = async (dev, newStatus) => {
+    const updated = {
+      ...dev,
+      status: newStatus,
+      history: [{ timestamp: nowStr(), action: '상태변경', actor: activeMember?.name || '미확인', detail: `${dev.status} → ${newStatus}` }, ...(dev.history || [])]
+    };
+    setDevices(prev => prev.map(d => d.id === dev.id ? updated : d));
+    await saveDocToCloud('devices', dev.id, updated);
+    showToast(`단말 상태가 [${newStatus}]로 변경되었습니다.`);
+  };
+
+  const handleDeleteDevice = async (dev) => {
+    setDevices(prev => prev.filter(d => d.id !== dev.id));
+    await deleteDocFromCloud('devices', dev.id);
+    addAuditLog('단말관리', dev.macAddress || dev.model, '단말 삭제');
+    showToast('단말이 삭제되었습니다.');
+  };
+
+  const handleOpenTransferModal = (device, mode) => {
+    setDeviceTransferModal({ device, mode });
+    setTransferForm({
+      manager: device.manager || '',
+      warehouse: device.warehouse || '본사창고',
+      status: '보유(재고)',
+      date: new Date().toISOString().slice(0, 10),
+      note: ''
+    });
+  };
+
+  const handleSubmitDeviceTransfer = async (e) => {
+    e.preventDefault();
+    const { device, mode } = deviceTransferModal;
+    const isOut = mode === 'OUT';
+    const updated = {
+      ...device,
+      status: isOut ? '직원분출' : (transferForm.status || '보유(재고)'),
+      manager: isOut ? transferForm.manager : '',
+      warehouse: isOut ? device.warehouse : transferForm.warehouse,
+      customer: isOut ? device.customer : '',
+      subNumber: isOut ? device.subNumber : '',
+      installedDate: isOut ? device.installedDate : '',
+      history: [
+        {
+          timestamp: nowStr(),
+          action: isOut ? '직원분출' : '직원반입',
+          actor: activeMember?.name || '미확인',
+          detail: isOut ? `${transferForm.manager}님에게 분출 (${transferForm.date}) ${transferForm.note}` : `${transferForm.warehouse} 반입 / 상태: ${transferForm.status} (고객매핑 해제) ${transferForm.note}`
+        },
+        ...(device.history || [])
+      ]
+    };
+    setDevices(prev => prev.map(d => d.id === device.id ? updated : d));
+    await saveDocToCloud('devices', device.id, updated);
+
+    if (!isOut && device.macAddress) {
+      const norm = normalizeMac(device.macAddress);
+      const updatedRecs = records.map(r => {
+        const hit1 = normalizeMac(r.cctvIndoorMac) === norm;
+        const hit2 = normalizeMac(r.cctvOutdoorMac) === norm;
+        if (!hit1 && !hit2) return r;
+        const nr = { ...r, cctvIndoorMac: hit1 ? '' : r.cctvIndoorMac, cctvOutdoorMac: hit2 ? '' : r.cctvOutdoorMac };
+        saveDocToCloud('records', r.id, nr);
+        return nr;
+      });
+      setRecords(updatedRecs);
+      if (editingId) {
+        setFormData(prev => ({
+          ...prev,
+          cctvIndoorMac: normalizeMac(prev.cctvIndoorMac) === norm ? '' : prev.cctvIndoorMac,
+          cctvOutdoorMac: normalizeMac(prev.cctvOutdoorMac) === norm ? '' : prev.cctvOutdoorMac
+        }));
+      }
+    }
+    setDeviceTransferModal(null);
+    showToast(isOut ? '단말 분출 처리가 완료되었습니다.' : '단말 반입(재고 입고) 처리가 완료되었습니다.');
+  };
+
+  // ===== 공지 / 회원 / 첨부파일 / 백업 =====
+  const handleSaveNotice = async (e) => {
+    e.preventDefault();
+    const id = editingNotice?.id || `notice_${Date.now()}`;
+    const payload = { id, ...noticeForm, author: activeMember?.name || '관리자', createdAt: editingNotice?.createdAt || new Date().toISOString().slice(0, 10) };
+    setNotices(prev => editingNotice ? prev.map(n => n.id === id ? payload : n) : [payload, ...prev]);
+    await saveDocToCloud('notices', id, payload);
+    setIsNoticeModalOpen(false);
+    showToast('공지사항이 저장되었습니다.');
+  };
+  const handleDeleteNotice = async (id) => {
+    setNotices(prev => prev.filter(n => n.id !== id));
+    await deleteDocFromCloud('notices', id);
+    showToast('공지사항이 삭제되었습니다.');
+  };
+  const handleCreateDirectMember = async (e) => {
+    e.preventDefault();
+    const nm = { id: `mem_${Date.now()}`, ...newMemberForm, role: 'member', status: 'approved', createdAt: nowStr() };
+    setMembers(prev => [...prev, nm]);
+    await saveDocToCloud('members', nm.id, nm);
+    setNewMemberFormOpen(false);
+    showToast('직원이 등록되었습니다.');
+  };
+  const handleSaveEditedMember = async (e) => {
+    e.preventDefault();
+    setMembers(prev => prev.map(m => m.id === editingMember.id ? editingMember : m));
+    await saveDocToCloud('members', editingMember.id, editingMember);
+    setEditingMember(null);
+    showToast('회원 정보가 수정되었습니다.');
+  };
+  const handleMemberStatusUpdate = async (id, status, role) => {
+    const target = members.find(m => m.id === id);
+    if (!target) return;
+    const upd = { ...target, status, role: role || target.role };
+    setMembers(prev => prev.map(m => m.id === id ? upd : m));
+    await saveDocToCloud('members', id, upd);
+    showToast('회원 상태가 변경되었습니다.');
+  };
+  const handleDeleteMember = async (id) => {
+    setMembers(prev => prev.filter(m => m.id !== id));
+    await deleteDocFromCloud('members', id);
+    showToast('계정이 삭제되었습니다.');
+  };
+  const handleAttachmentUpload = async (e, rec) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setUploadingFile(true);
+    const added = await Promise.all(files.map(f => new Promise(resolve => {
+      const fr = new FileReader();
+      fr.onload = () => resolve({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: f.name, size: f.size, type: f.type, dataUrl: fr.result });
+      fr.readAsDataURL(f);
+    })));
+    const upd = { ...rec, attachments: [...(rec.attachments || []), ...added] };
+    setRecords(prev => prev.map(r => r.id === rec.id ? upd : r));
+    await saveDocToCloud('records', rec.id, upd);
+    setUploadingFile(false);
+    showToast('첨부파일이 업로드되었습니다.');
+  };
+  const handleDeleteAttachment = async (rec, attId) => {
+    const upd = { ...rec, attachments: (rec.attachments || []).filter(a => a.id !== attId) };
+    setRecords(prev => prev.map(r => r.id === rec.id ? upd : r));
+    await saveDocToCloud('records', rec.id, upd);
+    showToast('첨부파일이 삭제되었습니다.');
+  };
+
+  // CSV / 백업 / 복원
+  const downloadFile = (content, filename, type) => {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  };
+  const handleExportCSV = () => {
+    const header = ['No', '대리점명', '공사업체', '상품명', '등록자', '공사담당자', '유치점', '고객명', '고객연락처', '가입번호', '회선수', '정산금액', '개통예정일', '진행상태'];
+    const rows = filteredRecords.map((r, i) => [i + 1, r.agencyName, r.company, r.workType, r.staffName, getWorkersList(r).join('/'), r.branch, r.customer, r.customerContact, r.subNumber, getDisplayLines(r), getRecordTotalPrice(r), r.scheduledDate, r.remarks]);
+    const csv = '\uFEFF' + [header, ...rows].map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    downloadFile(csv, `ent_iptv_records_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+  };
+  const handleExportDevicesCSV = () => {
+    const header = ['구분', '모델명', 'S/N', 'MAC', '상태', '보관창고', '담당직원', '설치고객', '가입번호', '설치일'];
+    const rows = filteredDevices.map(d => [d.deviceType, d.model, d.serialNumber, d.macAddress, d.status, d.warehouse, d.manager, d.customer, d.subNumber, d.installedDate]);
+    const csv = '\uFEFF' + [header, ...rows].map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    downloadFile(csv, `ent_devices_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+  };
+  const handleExportBackupJSON = () => {
+    downloadFile(JSON.stringify({ records, devices, members, notices }, null, 2), `ent_backup_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+  };
+  const handleImportBackupJSON = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const data = JSON.parse(fr.result);
+        if (Array.isArray(data.records)) setRecords(data.records);
+        if (Array.isArray(data.devices)) setDevices(data.devices);
+        if (Array.isArray(data.members)) setMembers(data.members);
+        if (Array.isArray(data.notices)) setNotices(data.notices);
+        showToast('백업 파일이 복원되었습니다.');
+      } catch { showToast('유효하지 않은 백업 파일입니다.'); }
+    };
+    fr.readAsText(file);
+  };
+  const handleMigrateLegacyLocalData = () => {
+    showToast('로컬 데이터 동기화를 확인했습니다.');
+  };
+
+// 단말 MAC 주소 연동 (신규/설변/해지회수) UI는 구내공사 등록/수정 모달 내부에 배치됩니다.
 if (!activeMember) {
 return (
-<div className="min-h-screen bg-gradient-to-br from-[#041436] via-[#07245E] to-[#0f357c] flex items-center justify-center p-4">
-<div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/15">
-<div className="lg:col-span-5 bg-gradient-to-b from-[#07245E] to-[#04163b] text-white p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">
-<div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#F4BE17] via-amber-300 to-[#F4BE17]" />
+<div className="min-h-screen bg-gradient-to-br from-[#041436] via-[#07245E] to-[#0a2f78] flex items-center justify-center p-4">
+<div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-white/20">
+<div className="lg:col-span-5 bg-gradient-to-b from-[#041436] to-[#07245E] text-white p-8 sm:p-10 flex flex-col justify-between">
 <div>
-<div className="mb-6">
 <EntBrandLogo />
-</div>
-<div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4BE17]/15 border border-[#F4BE17]/40 text-[#F4BE17] text-xs font-bold mb-4">
-<Icons.ShieldCheck className="w-4 h-4" /> 승인제 보안 전산망
-</div>
-<h1 className="text-2xl font-extrabold tracking-tight leading-snug">
-(주)이앤티 구내공사<br />통합 관리시스템
-</h1>
-<p className="text-xs sm:text-sm text-blue-100/80 mt-3 leading-relaxed">
-단체형IPTV · SME(랜공사) · CCTV · U+zone(Wifi) 개통 및 정산·단말 통합 전산 프로그램입니다.
+<h1 className="mt-6 text-2xl font-black tracking-tight">(주)이앤티 구내공사 관리시스템</h1>
+<p className="mt-2 text-xs text-blue-200/80 leading-relaxed">
+단체형 IPTV · SME · CCTV · U+zone 구내공사 및 단말 재고 통합 관리 전산망입니다. 승인된 임직원만 접속할 수 있습니다.
 </p>
-<div className="mt-6 space-y-2 text-xs text-blue-100 bg-white/10 p-4 rounded-2xl border border-white/15">
-<div className="font-bold text-[#F4BE17] flex items-center gap-1.5">
-<Icons.Lock className="w-3.5 h-3.5" /> 보안 접속 및 권한 안내
+<div className="mt-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border bg-white/10 border-white/20">
+<span className={`w-2 h-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
+<span>{dbStatus === 'connected' ? '클라우드 DB 실시간 연동됨' : dbStatus === 'error' ? '로컬 모드 동작중 (DB 확인 필요)' : '클라우드 DB 연결중...'}</span>
 </div>
-<p className="text-blue-100/80 leading-relaxed">
-- 관리자 이상은 전체 공사업체 통합 조회가 가능합니다.<br />
-- 일반회원은 본인 소속 공사업체 내역만 안전하게 조회됩니다.<br />
-- 로그인 후 <strong>새로고침(F5)</strong> 시에도 로그인 상태가 유지됩니다.
-</p>
-<div className="pt-2 flex items-center gap-1.5 text-[11px] font-bold">
-<span className={`inline-block w-2 h-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
-<span className="text-blue-100">
-{dbStatus === 'connected' ? '클라우드 DB 실시간 연결됨' : dbStatus === 'error' ? (dbErrorMessage || 'DB 연결 오류') : '클라우드 DB 연결 중...'}
-</span>
-</div>
-</div>
+{dbStatus === 'error' && dbErrorMessage && (
+<p className="mt-2 text-[11px] text-red-200/90 leading-snug">{dbErrorMessage}</p>
+)}
 </div>
 <p className="text-[11px] text-blue-200/60 mt-6">© (주)이앤티 Electric &amp; Telecom. All rights reserved.</p>
 </div>
@@ -3684,11 +2509,34 @@ return linked.map(d => (
 <button type="button" onClick={handleAddProductOption} className="px-3 py-1 bg-[#07245E] text-white rounded-lg font-bold">추가</button>
 </div>
 )}
+{String(formData.workType || '').toUpperCase().includes('CCTV') && (
+<div className="mt-2 flex items-center gap-1.5">
+<span className="text-[11px] font-bold text-slate-600 shrink-0">설치구분:</span>
+{['실내형', '실외형'].map(type => (
+<button
+key={type}
+type="button"
+onClick={() => setFormData(prev => ({ ...prev, cctvInstallType: type }))}
+className={`flex-1 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+(formData.cctvInstallType || '실내형') === type
+? 'bg-[#07245E] text-white border-[#07245E]'
+: 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+}`}
+>
+{type}
+</button>
+))}
+</div>
+)}
 </div>
 
 <div>
 <label className="font-bold text-slate-700 block mb-1">직원명 (등록자)</label>
+{isAdmin ? (
+<input type="text" value={formData.staffName} onChange={e => setFormData({ ...formData, staffName: e.target.value })} placeholder="등록자명 직접 입력" className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold text-slate-800" />
+) : (
 <input type="text" readOnly value={formData.staffName} className="w-full px-3 py-2 border border-slate-200 bg-slate-100 rounded-xl font-bold text-slate-600" />
+)}
 </div>
 <div>
 <label className="font-bold text-slate-700 block mb-1">고객명 *</label>
@@ -3746,9 +2594,26 @@ return linked.map(d => (
 </div>
 
 {/* 단말 MAC 주소 연동 (실내/실외 구분 없이 모든 단말 MAC 매핑) */}
-<div className="sm:col-span-3 bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2">
+<div className="sm:col-span-3 bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2.5">
 <div className="flex flex-wrap items-center justify-between gap-2">
-<div className="font-extrabold text-[#07245E] text-xs">단말 MAC 주소 연동 (일치하는 단말에 설치고객·가입번호 자동 매핑)</div>
+<div className="font-extrabold text-[#07245E] text-xs">
+단말 MAC 주소 연동 (신규·설변 → 출고/설치완료 / 해지회수 → 회수)
+</div>
+<div className="flex items-center gap-1.5">
+{SERVICE_ACTION_LIST.map(act => (
+<button
+key={act}
+type="button"
+onClick={() => setFormData(prev => ({ ...prev, serviceAction: act }))}
+className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+(formData.serviceAction || '신규') === act
+? (act === '해지회수' ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-[#07245E] text-white border-[#07245E]')
+: 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+}`}
+>
+{act}
+</button>
+))}
 {editingId && formData.cctvIndoorMac && (() => {
 const matchedDev = devices.find(d => normalizeMac(d.macAddress) === normalizeMac(formData.cctvIndoorMac));
 return matchedDev ? (
@@ -3762,9 +2627,11 @@ className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11p
 ) : null;
 })()}
 </div>
-<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+</div>
+
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
 <div>
-<label className="text-[11px] font-bold text-slate-600 block mb-0.5">단말관리에서 MAC 불러오기</label>
+<label className="font-bold text-slate-700 block mb-1">단말 목록에서 선택 (MAC 자동입력)</label>
 <select
 value=""
 onChange={e => {
@@ -3772,29 +2639,73 @@ const dev = devices.find(d => d.id === e.target.value);
 if (!dev) return;
 setFormData(prev => ({
 ...prev,
-cctvIndoorModel: dev.model || prev.cctvIndoorModel,
-cctvIndoorMac: dev.macAddress || prev.cctvIndoorMac
+cctvIndoorMac: dev.macAddress || prev.cctvIndoorMac,
+cctvIndoorModel: dev.model || prev.cctvIndoorModel
 }));
 }}
-className="w-full px-3 py-2 border border-indigo-200 rounded-xl bg-white font-mono text-xs"
+className="w-full px-3 py-2 border border-indigo-300 rounded-xl bg-white font-bold"
 >
 <option value="">-- 등록된 단말 선택 --</option>
-{devices.filter(d => d.macAddress).map(d => (
-<option key={d.id} value={d.id}>{d.macAddress} ({d.deviceType} · {d.model || '-'})</option>
+{devices.map(d => (
+<option key={d.id} value={d.id}>
+[{d.deviceType}] {d.model || '-'} / {d.macAddress || d.serialNumber || 'MAC없음'} ({d.status})
+</option>
 ))}
 </select>
 </div>
 <div>
-<label className="text-[11px] font-bold text-slate-600 block mb-0.5">MAC 주소 직접 입력</label>
+<label className="font-bold text-slate-700 block mb-1">단말 MAC 주소</label>
 <input
 type="text"
 placeholder="AA:BB:CC:DD:EE:FF"
 value={formData.cctvIndoorMac || ''}
-onChange={e => setFormData({ ...formData, cctvIndoorMac: formatMacAddress(e.target.value) })}
-className="w-full px-3 py-2 border border-indigo-200 rounded-xl bg-white font-mono text-xs"
+onChange={e => {
+const formatted = formatMacAddress(e.target.value);
+const norm = normalizeMac(formatted);
+const matched = norm.length >= 6 ? devices.find(d => normalizeMac(d.macAddress) === norm) : null;
+setFormData(prev => ({
+...prev,
+cctvIndoorMac: formatted,
+cctvIndoorModel: matched ? (matched.model || prev.cctvIndoorModel) : prev.cctvIndoorModel
+}));
+}}
+className="w-full px-3 py-2 border border-indigo-300 rounded-xl bg-white font-mono font-bold text-indigo-800"
 />
 </div>
 </div>
+
+{editingId && (() => {
+const linkedDevs = devices.filter(d =>
+(formData.subNumber && d.subNumber === formData.subNumber) ||
+(formData.customer && d.customer === formData.customer) ||
+(formData.cctvIndoorMac && normalizeMac(d.macAddress) === normalizeMac(formData.cctvIndoorMac)) ||
+(formData.cctvOutdoorMac && normalizeMac(d.macAddress) === normalizeMac(formData.cctvOutdoorMac))
+);
+if (linkedDevs.length === 0) return null;
+return (
+<div className="pt-2 border-t border-indigo-200/80 space-y-1.5">
+<div className="text-[11px] font-extrabold text-indigo-900">현재 이 고객에 연동된 단말 ({linkedDevs.length}대)</div>
+{linkedDevs.map(d => (
+<div key={d.id} className="bg-white px-3 py-2 rounded-lg border border-indigo-100 flex items-center justify-between gap-2 text-[11px]">
+<div className="min-w-0 truncate">
+<strong className="text-[#07245E]">{d.deviceType}</strong> · {d.model || '-'}
+<span className="ml-1.5 font-mono font-bold text-indigo-700">{d.macAddress || d.serialNumber || '-'}</span>
+</div>
+<div className="flex items-center gap-1.5 shrink-0">
+<span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getDeviceStatusBadgeStyle(d.status)}`}>{d.status}</span>
+<button
+type="button"
+onClick={() => handleOpenTransferModal(d, 'IN')}
+className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold"
+>
+반입
+</button>
+</div>
+</div>
+))}
+</div>
+);
+})()}
 </div>
 
 {/* 회선수 및 정산 입력 */}
