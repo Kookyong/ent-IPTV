@@ -64,155 +64,104 @@ font-size: 16px !important;
 }
 </style>
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased">
+<body class="bg-slate-50 text-slate-800 antialiased">
 <div id="root"></div>
 
 <script type="text/babel">
 const { useState, useEffect, useMemo, useRef } = React;
 const { createRoot } = ReactDOM;
 
-// (주)이앤티 공식 벡터 로고 컴포넌트
-const EntBrandLogo = ({ compact = false }) => (
-<div className={`inline-flex items-center bg-white rounded-xl shadow-sm border border-slate-200/90 ${compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'}`}>
-<svg
-viewBox="0 0 260 110"
-className={compact ? 'h-8 w-auto' : 'h-12 w-auto'}
-xmlns="http://www.w3.org/2000/svg"
-aria-label="E&T Electric & Telecom"
->
-<path d="M 48 8 L 106 8 L 106 66 C 106 90 88 102 62 102 L 10 102 L 10 46 C 10 22 26 8 48 8 Z" fill="#07245E" />
-<text x="58" y="83" textAnchor="middle" fill="#FFFFFF" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="900" fontSize="72">E</text>
-<text x="148" y="82" textAnchor="middle" fill="#F4BE17" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="600" fontSize="74">&amp;</text>
-<text x="214" y="82" textAnchor="middle" fill="#0F172A" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="76">T</text>
-<text x="108" y="99" fontFamily="Arial, Helvetica, sans-serif" fontSize="15" fontWeight="700" letterSpacing="0.3">
-<tspan fill="#F4BE17">E</tspan>
-<tspan fill="#1E293B">lectric &amp; </tspan>
-<tspan fill="#F4BE17">T</tspan>
-<tspan fill="#1E293B" fontStyle="italic">elecom</tspan>
-</text>
-</svg>
-</div>
-);
-
-// SVG 아이콘 헬퍼
-const Icon = ({ path, className = "w-4 h-4" }) => (
-<svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-{path}
-</svg>
-);
-
+// ===== 아이콘 컴포넌트 =====
 const Icons = {
-Search: (p) => <Icon {...p} path={<><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></>} />,
-Plus: (p) => <Icon {...p} path={<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>} />,
-Edit2: (p) => <Icon {...p} path={<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>} />,
-Trash2: (p) => <Icon {...p} path={<><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></>} />,
-Calendar: (p) => <Icon {...p} path={<><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>} />,
-FileText: (p) => <Icon {...p} path={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>} />,
-Check: (p) => <Icon {...p} path={<polyline points="20 6 9 17 4 12"/>} />,
-X: (p) => <Icon {...p} path={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>} />,
-AlertCircle: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></>} />,
-Lock: (p) => <Icon {...p} path={<><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></>} />,
-Unlock: (p) => <Icon {...p} path={<><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></>} />,
-Download: (p) => <Icon {...p} path={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>} />,
-Layers: (p) => <Icon {...p} path={<><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></>} />,
-UserPlus: (p) => <Icon {...p} path={<><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></>} />,
-LogIn: (p) => <Icon {...p} path={<><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></>} />,
-LogOut: (p) => <Icon {...p} path={<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></>} />,
-ShieldCheck: (p) => <Icon {...p} path={<><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></>} />,
-Users: (p) => <Icon {...p} path={<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>} />,
-Paperclip: (p) => <Icon {...p} path={<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>} />,
-FileSpreadsheet: (p) => <Icon {...p} path={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h2"/><path d="M8 17h2"/><path d="M14 13h2"/><path d="M14 17h2"/></>} />,
-Eye: (p) => <Icon {...p} path={<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></>} />,
-Megaphone: (p) => <Icon {...p} path={<><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></>} />,
-History: (p) => <Icon {...p} path={<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>} />,
-Copy: (p) => <Icon {...p} path={<><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>} />,
-Phone: (p) => <Icon {...p} path={<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>} />,
-ChevronLeft: (p) => <Icon {...p} path={<polyline points="15 18 9 12 15 6"/>} />,
-ChevronRight: (p) => <Icon {...p} path={<polyline points="9 18 15 12 9 6"/>} />,
-Cpu: (p) => <Icon {...p} path={<><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></>} />
+  LogIn: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>,
+  LogOut: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,
+  UserPlus: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>,
+  Users: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+  Cpu: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>,
+  History: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>,
+  Lock: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>,
+  Unlock: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>,
+  AlertCircle: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>,
+  Layers: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>,
+  Megaphone: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>,
+  Search: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+  Calendar: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+  FileSpreadsheet: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h8M12 13v4"/></svg>,
+  Plus: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+  ChevronLeft: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>,
+  ChevronRight: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>,
+  Copy: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
+  Phone: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>,
+  Paperclip: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>,
+  Edit2: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>,
+  Trash2: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>,
+  X: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+  Check: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
 };
 
-// 기본 마스터 목록
-const STAFF_LIST = ['박국용', '박정훈', '오세웅', '서진섭', '김경민', '이근', '하형준', '손민아'];
-const COMPANY_STAFF_MAP = {
-'(주)이앤티': STAFF_LIST,
-'투썬네트워크': ['하형준', '이근']
-};
-const DEFAULT_AGENCY_LIST = ['(주)이앤티', '(주)뉴젠스', '(주)온파워아이앤티'];
-const DEFAULT_COMPANY_LIST = ['(주)이앤티', '투썬네트워크', '협력사'];
+// ===== 브랜드 로고 =====
+function EntBrandLogo({ compact = false }) {
+  return (
+    <div className={`inline-flex items-center justify-center rounded-xl bg-white border border-slate-200 shadow-sm ${compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'}`}>
+      <span className={`font-black tracking-tight text-[#07245E] ${compact ? 'text-sm' : 'text-2xl'}`}>
+        E<span className="text-[#F4BE17]">&amp;</span>T
+      </span>
+    </div>
+  );
+}
+
+// ===== 상수 정의 =====
+const DEFAULT_AGENCY_LIST = ['(주)이앤티', '직영', '협력'];
+const DEFAULT_COMPANY_LIST = ['(주)이앤티', '두성네트워크', '협력사'];
 const DEFAULT_PRODUCT_LIST = ['단체형IPTV', 'SME (랜공사)', 'CCTV', 'U+zone(Wifi)', 'DX솔루션'];
+const REMARKS_STATUS_LIST = ['정산완료', '개통완료', '개통예정', '개통대기', '신규청약', '보류', '취소'];
 const SERVICE_ACTION_LIST = ['신규', '설변', '해지회수'];
-const REMARKS_STATUS_LIST = ['개통대기', '신규청약', '개통예정', '개통완료', '정산완료', '보류', '취소'];
 const DEVICE_TYPE_LIST = ['CCTV실내용', 'CCTV실외용', 'U+Zone(Wifi)', 'POE', 'Gateway', '기타'];
 const DEVICE_STATUS_LIST = ['보유(재고)', '직원분출', '출고/설치완료', '회수', 'A/S(불량)', '폐기'];
-const DEVICE_WAREHOUSE_LIST = ['본사창고', '현장창고', '차량적재', '투썬네트워크'];
+const DEVICE_WAREHOUSE_LIST = ['본사창고', '현장창고', '차량재고', '기타'];
+const STAFF_LIST = ['박극용', '손민아', '하철준', '이근', '곽영준'];
+const COMPANY_STAFF_MAP = {
+  '(주)이앤티': ['박극용', '손민아'],
+  '두성네트워크': ['하철준', '이근', '곽영준']
+};
+const ITEMS_PER_PAGE = 20;
+
+const DEFAULT_MEMBERS = [
+  { id: 'mem_admin', username: 'ent2103', password: '1234', name: '박극용', company: '(주)이앤티', department: '대표이사', phone: '010-0000-0000', role: 'admin', status: 'approved' }
+];
+
+const safeParse = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
 
 function App() {
-  // ===== 인증 및 세션 상태 =====
-  const [activeMember, setActiveMember] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ent_active_member');
-      return saved ? JSON.parse(saved) : null;
-    } catch { return null; }
-  });
+  const fbRef = useRef(null);
+
+  // ===== 인증 및 DB 상태 =====
+  const [dbStatus, setDbStatus] = useState('connecting');
+  const [dbErrorMessage, setDbErrorMessage] = useState('');
+  const [activeMember, setActiveMember] = useState(() => safeParse('ent_active_member', null));
   const [authTab, setAuthTab] = useState('LOGIN');
   const [authNotice, setAuthNotice] = useState({ type: '', message: '' });
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
-  const [signupForm, setSignupForm] = useState({
-    username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: ''
-  });
+  const [signupForm, setSignupForm] = useState({ username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: '' });
 
-  // ===== 클라우드 DB 상태 =====
-  const [dbStatus, setDbStatus] = useState('connecting');
-  const [dbErrorMessage, setDbErrorMessage] = useState('');
-  const fbRef = useRef(null);
+  // ===== 핵심 데이터 상태 =====
+  const [records, setRecords] = useState(() => safeParse('ent_records', []));
+  const [devices, setDevices] = useState(() => safeParse('ent_devices', []));
+  const [members, setMembers] = useState(() => safeParse('ent_members', DEFAULT_MEMBERS));
+  const [notices, setNotices] = useState(() => safeParse('ent_notices', []));
+  const [auditLogs, setAuditLogs] = useState(() => safeParse('ent_audit_logs', []));
 
-  // ===== 메인 데이터 =====
-  const [records, setRecords] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('ent_records') || '[]'); } catch { return []; }
-  });
-  const [devices, setDevices] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('ent_devices') || '[]'); } catch { return []; }
-  });
-  const [members, setMembers] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('ent_members') || '[]');
-      if (saved.length > 0) return saved;
-    } catch {}
-    return [
-      { id: 'admin_ent2103', username: 'ent2103', password: '1234', name: '박국용', company: '(주)이앤티', department: '대표/총괄', phone: '010-0000-0000', role: 'admin', status: 'approved' }
-    ];
-  });
-  const [notices, setNotices] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('ent_notices') || '[]');
-      if (saved.length > 0) return saved;
-    } catch {}
-    return [
-      { id: 'notice_1', title: '[공지] (주)이앤티 구내공사 통합 전산 시스템 안내', content: '구내공사 및 단말 관리 통합 시스템입니다. 변경 사항은 실시간으로 동기화됩니다.', isImportant: true, author: '박국용', createdAt: '2026-01-01' }
-    ];
-  });
-  const [auditLogs, setAuditLogs] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('ent_audit_logs') || '[]'); } catch { return []; }
-  });
-  const [editLocks, setEditLocks] = useState({});
-
-  // ===== 마스터 옵션 확장 =====
-  const [customAgencies, setCustomAgencies] = useState([]);
-  const [customCompanies, setCustomCompanies] = useState([]);
-  const [customProducts, setCustomProducts] = useState([]);
-  const [customDeviceTypes, setCustomDeviceTypes] = useState([]);
-  const [showAddAgency, setShowAddAgency] = useState(false);
-  const [showAddCompany, setShowAddCompany] = useState(false);
-  const [showAddProduct, setShowAddProduct] = useState(false);
-  const [newAgencyInput, setNewAgencyInput] = useState('');
-  const [newCompanyInput, setNewCompanyInput] = useState('');
-  const [newProductInput, setNewProductInput] = useState('');
-
-  // ===== UI / 탭 / 필터 / 정렬 =====
+  // ===== UI/탭/필터 상태 =====
   const [activeTab, setActiveTab] = useState('CONSTRUCTION');
-  const [deviceSubTab, setDeviceSubTab] = useState('LIST');
   const [viewMode, setViewMode] = useState('AUTO');
+  const [isMasked, setIsMasked] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [agencyFilter, setAgencyFilter] = useState('ALL');
@@ -224,41 +173,79 @@ function App() {
   const [dateFilter, setDateFilter] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: 'seq', direction: 'asc' });
   const [currentPage, setCurrentPage] = useState(1);
-  const ITEMS_PER_PAGE = 20;
-
-  // 캘린더
-  const [calendarMonth, setCalendarMonth] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  });
-  const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
-
-  // 선택 / 일괄수정
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkAgency, setBulkAgency] = useState('');
   const [bulkCompany, setBulkCompany] = useState('');
   const [bulkProduct, setBulkProduct] = useState('');
   const [bulkWorker, setBulkWorker] = useState('');
 
-  // 모달 상태
+  // ===== 캘린더 상태 =====
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
+
+  // ===== 커스텀 옵션 상태 =====
+  const [customAgencies, setCustomAgencies] = useState([]);
+  const [customCompanies, setCustomCompanies] = useState([]);
+  const [customProducts, setCustomProducts] = useState([]);
+  const [customDeviceTypes, setCustomDeviceTypes] = useState([]);
+  const [showAddAgency, setShowAddAgency] = useState(false);
+  const [newAgencyInput, setNewAgencyInput] = useState('');
+  const [showAddCompany, setShowAddCompany] = useState(false);
+  const [newCompanyInput, setNewCompanyInput] = useState('');
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [newProductInput, setNewProductInput] = useState('');
+  const [dayWorkerInput, setDayWorkerInput] = useState('');
+
+  // ===== 모달 상태 =====
   const [detailRecord, setDetailRecord] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [dayWorkerInput, setDayWorkerInput] = useState('');
   const [formData, setFormData] = useState({
     agencyName: '(주)이앤티', company: '(주)이앤티', workType: '단체형IPTV', serviceAction: '신규',
-    cctvInstallType: '실내형',
-    staffName: '', customer: '', customerContact: '', subNumber: '', branch: '', manager: '', contact: '',
-    address: '', scheduledDate: new Date().toISOString().slice(0, 10), workers: [],
-    internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
+    cctvInstallType: '실내형', staffName: '', customer: '', customerContact: '', subNumber: '',
+    branch: '', manager: '', contact: '', address: '', scheduledDate: new Date().toISOString().slice(0, 10),
+    workers: [], internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
     unitPrice: 0, customAmount: '', remarks: '개통예정', extraNote: '',
     cctvIndoorModel: '', cctvIndoorMac: '', cctvOutdoorModel: '', cctvOutdoorMac: ''
   });
+  const [editLocks, setEditLocks] = useState({});
+  const [editLockAlert, setEditLockAlert] = useState(null);
 
-  // 단말관리 상태
-  const [deviceSearchQuery, setDeviceSearchQuery] = useState('');
-  const [deviceTypeFilter, setDeviceTypeFilter] = useState('ALL');
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [deletePasswordInput, setDeletePasswordInput] = useState('');
+  const [deletePasswordError, setDeletePasswordError] = useState('');
+
+  const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
+  const [newMemberFormOpen, setNewMemberFormOpen] = useState(false);
+  const [newMemberForm, setNewMemberForm] = useState({ username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: '' });
+  const [editingMember, setEditingMember] = useState(null);
+
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [auditFilterType, setAuditFilterType] = useState('ALL');
+
+  const [isNoticeModalOpen, setIsNoticeModalOpen] = useState(false);
+  const [editingNotice, setEditingNotice] = useState(null);
+  const [noticeForm, setNoticeForm] = useState({ title: '', content: '', isImportant: true });
+  const [viewingNotice, setViewingNotice] = useState(null);
+
+  const [attachmentModalRecordId, setAttachmentModalRecordId] = useState(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
+  const [previewAttachment, setPreviewAttachment] = useState(null);
+
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+
+  // ===== 단말관리 상태 =====
+  const [deviceSubTab, setDeviceSubTab] = useState('LIST');
   const [deviceStatusFilter, setDeviceStatusFilter] = useState('ALL');
+  const [deviceTypeFilter, setDeviceTypeFilter] = useState('ALL');
+  const [deviceSearchQuery, setDeviceSearchQuery] = useState('');
   const [globalHistoryFilter, setGlobalHistoryFilter] = useState('ALL');
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
   const [editingDeviceId, setEditingDeviceId] = useState(null);
@@ -270,36 +257,10 @@ function App() {
     customer: '', subNumber: '', manager: '', installedDate: '', note: ''
   });
   const [deviceTransferModal, setDeviceTransferModal] = useState(null);
-  const [transferForm, setTransferForm] = useState({
-    manager: '', warehouse: '본사창고', status: '보유(재고)',
-    date: new Date().toISOString().slice(0, 10), note: ''
-  });
+  const [transferForm, setTransferForm] = useState({ manager: '', warehouse: '본사창고', status: '보유(재고)', date: new Date().toISOString().slice(0, 10), note: '' });
   const [historyModalDeviceId, setHistoryModalDeviceId] = useState(null);
 
-  // 기타 모달 상태
-  const [isMasked, setIsMasked] = useState(true);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [passwordInput, setPasswordInput] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
-  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
-  const [deletePasswordInput, setDeletePasswordInput] = useState('');
-  const [deletePasswordError, setDeletePasswordError] = useState('');
-  const [editLockAlert, setEditLockAlert] = useState(null);
-  const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
-  const [newMemberFormOpen, setNewMemberFormOpen] = useState(false);
-  const [newMemberForm, setNewMemberForm] = useState({ username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: '' });
-  const [editingMember, setEditingMember] = useState(null);
-  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
-  const [auditFilterType, setAuditFilterType] = useState('ALL');
-  const [isNoticeModalOpen, setIsNoticeModalOpen] = useState(false);
-  const [editingNotice, setEditingNotice] = useState(null);
-  const [noticeForm, setNoticeForm] = useState({ title: '', content: '', isImportant: true });
-  const [viewingNotice, setViewingNotice] = useState(null);
-  const [attachmentModalRecordId, setAttachmentModalRecordId] = useState(null);
-  const [previewAttachment, setPreviewAttachment] = useState(null);
-  const [uploadingFile, setUploadingFile] = useState(false);
-  const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
+  // ===== 토스트 알림 =====
   const [copyToast, setCopyToast] = useState('');
   const toastTimerRef = useRef(null);
   const showToast = (msg) => {
@@ -307,6 +268,8 @@ function App() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setCopyToast(''), 2500);
   };
+
+  // ===== 헬퍼 함수 =====
   const getProductSubBadge = (rec) => {
     const parts = [];
     if (String(rec.workType || '').toUpperCase().includes('CCTV') && rec.cctvInstallType) {
@@ -391,132 +354,173 @@ function App() {
   const isImageAttachment = (att) => String(att?.type || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(att?.name || '');
   const isPdfAttachment = (att) => String(att?.type || '') === 'application/pdf' || /\.pdf$/i.test(att?.name || '');
 
-  // ===== 로컬 저장 동기화 =====
-  useEffect(() => { localStorage.setItem('ent_records', JSON.stringify(records)); }, [records]);
-  useEffect(() => { localStorage.setItem('ent_devices', JSON.stringify(devices)); }, [devices]);
-  useEffect(() => { localStorage.setItem('ent_members', JSON.stringify(members)); }, [members]);
-  useEffect(() => { localStorage.setItem('ent_notices', JSON.stringify(notices)); }, [notices]);
-  useEffect(() => { localStorage.setItem('ent_audit_logs', JSON.stringify(auditLogs)); }, [auditLogs]);
-
-  // ===== Firebase 실시간 연동 =====
+  // ===== Firebase 초기화 및 실시간 동기화 =====
   useEffect(() => {
-    let unsubs = [];
-    let isMounted = true;
-    const initFB = () => {
-      const sdk = window.__ENT_FB_SDK__;
-      if (!sdk || !window.__firebase_config) return;
+    const initFb = async () => {
       try {
+        const sdk = window.__ENT_FB_SDK__;
+        if (!sdk || !window.__firebase_config) return;
         const app = sdk.initializeApp(window.__firebase_config);
         const auth = sdk.getAuth(app);
         const db = sdk.getFirestore(app);
-        fbRef.current = { sdk, db, appId: window.__app_id || 'ent-iptv-19c2b' };
-        const base = `artifacts/${fbRef.current.appId}/public/data`;
+        const appId = window.__app_id || 'ent-iptv-19c2b';
+        fbRef.current = { sdk, db, appId };
 
-        const startListeners = () => {
-          if (!isMounted) return;
-          const bind = (colName, setter) => {
-            const u = sdk.onSnapshot(
-              sdk.collection(db, `${base}/${colName}`),
-              (snap) => {
-                const list = [];
-                snap.forEach(d => list.push({ ...d.data(), id: d.id }));
-                if (list.length > 0 || colName !== 'members') setter(list);
-                setDbStatus('connected');
-                setDbErrorMessage('');
-              },
-              (err) => {
-                setDbStatus('error');
-                setDbErrorMessage(err?.message || 'Firebase 연결 오류 (로컬 모드로 동작 중)');
-              }
-            );
-            unsubs.push(u);
-          };
-          bind('records', setRecords);
-          bind('devices', setDevices);
-          bind('members', setMembers);
-          bind('notices', setNotices);
-          bind('auditLogs', setAuditLogs);
+        try {
+          await sdk.signInAnonymously(auth);
+        } catch (authErr) {
+          console.warn('Anonymous auth skipped:', authErr);
+        }
+
+        const bind = (colName, setter, fallbackKey) => {
+          const ref = sdk.collection(db, 'artifacts', appId, 'public', 'data', colName);
+          return sdk.onSnapshot(ref, (snap) => {
+            const list = [];
+            snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+            if (colName === 'records') {
+              list.sort((a, b) => (Number(a.seq) || 999999) - (Number(b.seq) || 999999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+            } else if (colName === 'auditLogs' || colName === 'notices') {
+              list.sort((a, b) => String(b.createdAt || b.timestamp || '').localeCompare(String(a.createdAt || a.timestamp || '')));
+            }
+            setter(list);
+            localStorage.setItem(fallbackKey, JSON.stringify(list));
+            setDbStatus('connected');
+            setDbErrorMessage('');
+          }, (err) => {
+            setDbStatus('error');
+            setDbErrorMessage(err?.message || '클라우드 DB 권한 또는 네트워크 오류');
+          });
         };
 
-        sdk.signInAnonymously(auth)
-          .then(() => startListeners())
-          .catch(() => startListeners());
+        const u1 = bind('records', setRecords, 'ent_records');
+        const u2 = bind('devices', setDevices, 'ent_devices');
+        const u3 = bind('members', (list) => {
+          if (list.length > 0) setMembers(list);
+        }, 'ent_members');
+        const u4 = bind('notices', setNotices, 'ent_notices');
+        const u5 = bind('auditLogs', setAuditLogs, 'ent_audit_logs');
+
+        const locksRef = sdk.collection(db, 'artifacts', appId, 'public', 'data', 'editLocks');
+        const u6 = sdk.onSnapshot(locksRef, (snap) => {
+          const map = {};
+          snap.forEach((d) => { map[d.id] = d.data(); });
+          setEditLocks(map);
+        });
+
+        return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
       } catch (e) {
         setDbStatus('error');
-        setDbErrorMessage(e?.message || '로컬 모드로 동작 중');
+        setDbErrorMessage(e?.message || '로컬 모드로 동작합니다.');
       }
     };
-    if (window.__ENT_FB_READY__) initFB();
-    else window.addEventListener('ent-firebase-ready', initFB, { once: true });
-    return () => {
-      isMounted = false;
-      unsubs.forEach(u => u && u());
-    };
+
+    if (window.__ENT_FB_READY__) {
+      initFb();
+    } else {
+      window.addEventListener('ent-firebase-ready', initFb, { once: true });
+      return () => window.removeEventListener('ent-firebase-ready', initFb);
+    }
   }, []);
 
-  const saveDocToCloud = async (colName, id, data) => {
-    if (!fbRef.current) return;
+  const saveDocToCloud = async (colName, docId, data) => {
     try {
-      const { sdk, db, appId } = fbRef.current;
-      await sdk.setDoc(sdk.doc(db, `artifacts/${appId}/public/data/${colName}`, id), data, { merge: true });
-    } catch {}
-  };
-  const deleteDocFromCloud = async (colName, id) => {
-    if (!fbRef.current) return;
-    try {
-      const { sdk, db, appId } = fbRef.current;
-      await sdk.deleteDoc(sdk.doc(db, `artifacts/${appId}/public/data/${colName}`, id));
-    } catch {}
+      const ctx = fbRef.current;
+      if (!ctx) return;
+      const ref = ctx.sdk.doc(ctx.db, 'artifacts', ctx.appId, 'public', 'data', colName, String(docId));
+      await ctx.sdk.setDoc(ref, data, { merge: true });
+    } catch (e) {
+      console.warn('Cloud save failed:', e);
+    }
   };
 
-  const addAuditLog = (actionType, targetCustomer, detail) => {
+  const deleteDocFromCloud = async (colName, docId) => {
+    try {
+      const ctx = fbRef.current;
+      if (!ctx) return;
+      const ref = ctx.sdk.doc(ctx.db, 'artifacts', ctx.appId, 'public', 'data', colName, String(docId));
+      await ctx.sdk.deleteDoc(ref);
+    } catch (e) {
+      console.warn('Cloud delete failed:', e);
+    }
+  };
+
+  const addAuditLog = async (actionType, targetCustomer, detail) => {
     const newLog = {
       id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       timestamp: nowStr(),
+      actorId: activeMember?.username || 'system',
       actorName: activeMember?.name || '미확인',
-      actorId: activeMember?.username || '-',
       actionType,
       targetCustomer,
       detail
     };
-    setAuditLogs(prev => [newLog, ...prev].slice(0, 300));
-    saveDocToCloud('auditLogs', newLog.id, newLog);
+    setAuditLogs(prev => {
+      const next = [newLog, ...prev].slice(0, 300);
+      localStorage.setItem('ent_audit_logs', JSON.stringify(next));
+      return next;
+    });
+    await saveDocToCloud('auditLogs', newLog.id, newLog);
   };
 
-  // ===== 옵션 목록 =====
-  const allAgencyOptions = useMemo(() => [...new Set([...DEFAULT_AGENCY_LIST, ...customAgencies, ...records.map(r => r.agencyName).filter(Boolean)])], [customAgencies, records]);
-  const allCompanyOptions = useMemo(() => [...new Set([...DEFAULT_COMPANY_LIST, ...customCompanies, ...records.map(r => r.company).filter(Boolean)])], [customCompanies, records]);
-  const allProductOptions = useMemo(() => [...new Set([...DEFAULT_PRODUCT_LIST, ...customProducts, ...records.map(r => r.workType).filter(Boolean)])], [customProducts, records]);
-  const allDeviceTypeOptions = useMemo(() => [...new Set([...DEVICE_TYPE_LIST, ...customDeviceTypes, ...devices.map(d => d.deviceType).filter(Boolean)])], [customDeviceTypes, devices]);
-  const allDeviceStaffOptions = useMemo(() => [...new Set([...STAFF_LIST, ...members.filter(m => m.status === 'approved').map(m => m.name).filter(Boolean)])], [members]);
-  const modalStaffOptions = useMemo(() => COMPANY_STAFF_MAP[formData.company] || allDeviceStaffOptions, [formData.company, allDeviceStaffOptions]);
+  // ===== 옵션 목록 계산 =====
+  const allAgencyOptions = useMemo(() => Array.from(new Set([...DEFAULT_AGENCY_LIST, ...customAgencies, ...records.map(r => r.agencyName).filter(Boolean)])), [customAgencies, records]);
+  const allCompanyOptions = useMemo(() => Array.from(new Set([...DEFAULT_COMPANY_LIST, ...customCompanies, ...records.map(r => r.company).filter(Boolean), ...members.map(m => m.company).filter(Boolean)])), [customCompanies, records, members]);
+  const allProductOptions = useMemo(() => Array.from(new Set([...DEFAULT_PRODUCT_LIST, ...customProducts, ...records.map(r => r.workType).filter(Boolean)])), [customProducts, records]);
+  const allDeviceTypeOptions = useMemo(() => Array.from(new Set([...DEVICE_TYPE_LIST, ...customDeviceTypes, ...devices.map(d => d.deviceType).filter(Boolean)])), [customDeviceTypes, devices]);
+  const allDeviceStaffOptions = useMemo(() => Array.from(new Set([...STAFF_LIST, ...members.filter(m => m.status === 'approved').map(m => m.name).filter(Boolean)])), [members]);
   const pendingMembers = useMemo(() => members.filter(m => m.status === 'pending'), [members]);
 
+  const modalStaffOptions = useMemo(() => {
+    const comp = isAdmin ? formData.company : currentMemberCompany;
+    const mapped = COMPANY_STAFF_MAP[comp] || [];
+    const memberNames = members.filter(m => m.status === 'approved' && (!comp || getMemberCompany(m) === comp)).map(m => m.name);
+    return Array.from(new Set([...mapped, ...memberNames, ...STAFF_LIST]));
+  }, [isAdmin, formData.company, currentMemberCompany, members]);
+
   // ===== 권한 기준 기본 레코드 =====
-  const scopedRecords = useMemo(() => isAdmin ? records : records.filter(r => (r.company || '(주)이앤티') === currentMemberCompany), [records, isAdmin, currentMemberCompany]);
-  const branchList = useMemo(() => [...new Set(scopedRecords.map(r => r.branch).filter(Boolean))], [scopedRecords]);
-  const workerList = useMemo(() => [...new Set(scopedRecords.flatMap(r => getWorkersList(r)))], [scopedRecords]);
+  const scopedRecords = useMemo(() => {
+    if (isAdmin) return records;
+    return records.filter(r => (r.company || '(주)이앤티') === currentMemberCompany);
+  }, [records, isAdmin, currentMemberCompany]);
+
+  const branchList = useMemo(() => Array.from(new Set(scopedRecords.map(r => r.branch).filter(Boolean))), [scopedRecords]);
+  const workerList = useMemo(() => {
+    const s = new Set();
+    scopedRecords.forEach(r => getWorkersList(r).forEach(w => s.add(w)));
+    allDeviceStaffOptions.forEach(w => s.add(w));
+    return Array.from(s);
+  }, [scopedRecords, allDeviceStaffOptions]);
   const monthList = useMemo(() => {
-    const set = new Set(scopedRecords.map(r => r.scheduledDate ? String(r.scheduledDate).slice(0, 7) : 'UNDECIDED'));
-    return [...set].sort().reverse();
+    const s = new Set();
+    scopedRecords.forEach(r => s.add(r.scheduledDate ? String(r.scheduledDate).slice(0, 7) : 'UNDECIDED'));
+    return Array.from(s).sort((a, b) => (a === 'UNDECIDED' ? 1 : b === 'UNDECIDED' ? -1 : b.localeCompare(a)));
   }, [scopedRecords]);
 
-  // ===== 상품별 / 상태별 요약 =====
+  // ===== 대시보드 요약 =====
   const productSummary = useMemo(() => {
-    const list = [{ key: 'ALL', label: '전체 상품', count: scopedRecords.length, lines: scopedRecords.reduce((a, r) => a + getDisplayLines(r), 0), amount: scopedRecords.reduce((a, r) => a + getRecordTotalPrice(r), 0) }];
-    allProductOptions.forEach(p => {
-      const sub = scopedRecords.filter(r => (r.workType || '단체형IPTV') === p);
-      list.push({ key: p, label: p, count: sub.length, lines: sub.reduce((a, r) => a + getDisplayLines(r), 0), amount: sub.reduce((a, r) => a + getRecordTotalPrice(r), 0) });
+    const base = [{ key: 'ALL', label: '전체 상품', count: 0, lines: 0, amount: 0 }];
+    allProductOptions.forEach(p => base.push({ key: p, label: p, count: 0, lines: 0, amount: 0 }));
+    scopedRecords.forEach(r => {
+      const l = getDisplayLines(r);
+      const a = getRecordTotalPrice(r);
+      base[0].count += 1; base[0].lines += l; base[0].amount += a;
+      const target = base.find(b => b.key === r.workType);
+      if (target) { target.count += 1; target.lines += l; target.amount += a; }
     });
-    return list;
+    return base;
   }, [scopedRecords, allProductOptions]);
 
   const summary = useMemo(() => {
-    const base = productFilter === 'ALL' ? scopedRecords : scopedRecords.filter(r => (r.workType || '단체형IPTV') === productFilter);
-    const map = { ALL: { count: base.length, lines: base.reduce((a, r) => a + getDisplayLines(r), 0), amount: base.reduce((a, r) => a + getRecordTotalPrice(r), 0) } };
-    REMARKS_STATUS_LIST.forEach(st => {
-      const sub = base.filter(r => (r.remarks || '개통예정') === st);
-      map[st] = { count: sub.length, lines: sub.reduce((a, r) => a + getDisplayLines(r), 0), amount: sub.reduce((a, r) => a + getRecordTotalPrice(r), 0) };
+    const map = { ALL: { count: 0, lines: 0, amount: 0 } };
+    REMARKS_STATUS_LIST.forEach(st => { map[st] = { count: 0, lines: 0, amount: 0 }; });
+    const list = productFilter === 'ALL' ? scopedRecords : scopedRecords.filter(r => r.workType === productFilter);
+    list.forEach(r => {
+      const l = getDisplayLines(r);
+      const a = getRecordTotalPrice(r);
+      map.ALL.count += 1; map.ALL.lines += l; map.ALL.amount += a;
+      const st = r.remarks || '개통예정';
+      if (!map[st]) map[st] = { count: 0, lines: 0, amount: 0 };
+      map[st].count += 1; map[st].lines += l; map[st].amount += a;
     });
     return map;
   }, [scopedRecords, productFilter]);
@@ -527,39 +531,48 @@ function App() {
     const list = scopedRecords.filter(r => {
       if (statusFilter !== 'ALL' && (r.remarks || '개통예정') !== statusFilter) return false;
       if (agencyFilter !== 'ALL' && (r.agencyName || '(주)이앤티') !== agencyFilter) return false;
-      if (companyFilter !== 'ALL' && (r.company || '') !== companyFilter) return false;
-      if (productFilter !== 'ALL' && (r.workType || '단체형IPTV') !== productFilter) return false;
-      if (branchFilter !== 'ALL' && (r.branch || '') !== branchFilter) return false;
+      if (isAdmin && companyFilter !== 'ALL' && (r.company || '(주)이앤티') !== companyFilter) return false;
+      if (productFilter !== 'ALL' && r.workType !== productFilter) return false;
+      if (branchFilter !== 'ALL' && r.branch !== branchFilter) return false;
       if (workerFilter !== 'ALL' && !getWorkersList(r).includes(workerFilter)) return false;
       if (monthFilter !== 'ALL') {
         const mk = r.scheduledDate ? String(r.scheduledDate).slice(0, 7) : 'UNDECIDED';
         if (mk !== monthFilter) return false;
       }
       if (dateFilter && r.scheduledDate !== dateFilter) return false;
+      if (selectedCalendarDate && viewMode === 'CALENDAR' && r.scheduledDate !== selectedCalendarDate) return false;
       if (q) {
-        const hay = [r.customer, r.customerContact, r.subNumber, r.address, r.branch, r.manager, r.remarks, r.scheduledDate, r.workType, r.company, r.agencyName, r.cctvIndoorMac, r.cctvOutdoorMac, ...getWorkersList(r)].join(' ').toLowerCase();
+        const hay = [
+          r.customer, r.customerContact, r.subNumber, r.address, r.branch, r.manager,
+          r.contact, r.staffName, r.remarks, r.scheduledDate, r.workType, r.company,
+          r.agencyName, r.cctvIndoorMac, r.cctvOutdoorMac, r.cctvIndoorModel, r.cctvOutdoorModel,
+          r.extraNote, getWorkersList(r).join(' ')
+        ].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-    return list.sort((a, b) => {
-      const dir = sortConfig.direction === 'asc' ? 1 : -1;
-      if (sortConfig.key === 'seq') {
-        const sa = Number(a.seq) || 0, sb = Number(b.seq) || 0;
-        if (sa !== sb) return (sa - sb) * dir;
-        return String(a.createdAt || a.id).localeCompare(String(b.createdAt || b.id)) * dir;
-      }
-      if (sortConfig.key === 'lines') return (getDisplayLines(a) - getDisplayLines(b)) * dir;
-      if (sortConfig.key === 'totalPrice') return (getRecordTotalPrice(a) - getRecordTotalPrice(b)) * dir;
-      return String(a[sortConfig.key] || '').localeCompare(String(b[sortConfig.key] || '')) * dir;
+
+    const dir = sortConfig.direction === 'desc' ? -1 : 1;
+    list.sort((a, b) => {
+      const k = sortConfig.key;
+      if (k === 'seq') return ((Number(a.seq) || 999999) - (Number(b.seq) || 999999)) * dir || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) * dir;
+      if (k === 'lines') return (getDisplayLines(a) - getDisplayLines(b)) * dir;
+      if (k === 'totalPrice') return (getRecordTotalPrice(a) - getRecordTotalPrice(b)) * dir;
+      if (k === 'workers') return getWorkersList(a).join(',').localeCompare(getWorkersList(b).join(',')) * dir;
+      return String(a[k] || '').localeCompare(String(b[k] || '')) * dir;
     });
-  }, [scopedRecords, statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, searchQuery, sortConfig]);
+    return list;
+  }, [scopedRecords, statusFilter, agencyFilter, companyFilter, productFilter, branchFilter, workerFilter, monthFilter, dateFilter, selectedCalendarDate, viewMode, searchQuery, sortConfig, isAdmin]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedRecords = useMemo(() => filteredRecords.slice((safeCurrentPage - 1) * ITEMS_PER_PAGE, safeCurrentPage * ITEMS_PER_PAGE), [filteredRecords, safeCurrentPage]);
+  const paginatedRecords = useMemo(() => {
+    const start = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+    return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredRecords, safeCurrentPage]);
 
-  // ===== 캘린더 =====
+  // ===== 캘린더 계산 =====
   const recordsByDate = useMemo(() => {
     const map = {};
     filteredRecords.forEach(r => {
@@ -569,39 +582,41 @@ function App() {
     });
     return map;
   }, [filteredRecords]);
+
   const calendarCells = useMemo(() => {
-    const first = new Date(calendarMonth.year, calendarMonth.month, 1);
+    const { year, month } = calendarMonth;
+    const first = new Date(year, month, 1);
     const startDay = first.getDay();
-    const daysInMonth = new Date(calendarMonth.year, calendarMonth.month + 1, 0).getDate();
+    const lastDate = new Date(year, month + 1, 0).getDate();
+    const prevLastDate = new Date(year, month, 0).getDate();
     const cells = [];
     for (let i = startDay - 1; i >= 0; i--) {
-      const d = new Date(calendarMonth.year, calendarMonth.month, -i);
+      const d = new Date(year, month - 1, prevLastDate - i);
       cells.push({ day: d.getDate(), dateKey: d.toISOString().slice(0, 10), isCurrentMonth: false });
     }
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dateKey = `${calendarMonth.year}-${String(calendarMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      cells.push({ day, dateKey, isCurrentMonth: true });
+    for (let d = 1; d <= lastDate; d++) {
+      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({ day: d, dateKey, isCurrentMonth: true });
     }
     while (cells.length % 7 !== 0) {
-      const nextDay = cells.length - startDay - daysInMonth + 1;
-      const d = new Date(calendarMonth.year, calendarMonth.month + 1, nextDay);
+      const nextDay = cells.length - startDay - lastDate + 1;
+      const d = new Date(year, month + 1, nextDay);
       cells.push({ day: d.getDate(), dateKey: d.toISOString().slice(0, 10), isCurrentMonth: false });
     }
     return cells;
   }, [calendarMonth]);
 
-  // ===== 단말관리 요약 및 필터 =====
+  // ===== 단말관리 계산 =====
   const deviceSummary = useMemo(() => {
     const byStatus = {};
-    DEVICE_STATUS_LIST.forEach(s => { byStatus[s] = 0; });
     const byType = {};
-    allDeviceTypeOptions.forEach(t => { byType[t] = 0; });
+    DEVICE_STATUS_LIST.forEach(s => { byStatus[s] = 0; });
     devices.forEach(d => {
       byStatus[d.status || '보유(재고)'] = (byStatus[d.status || '보유(재고)'] || 0) + 1;
       byType[d.deviceType || '기타'] = (byType[d.deviceType || '기타'] || 0) + 1;
     });
     return { total: devices.length, byStatus, byType };
-  }, [devices, allDeviceTypeOptions]);
+  }, [devices]);
 
   const filteredDevices = useMemo(() => {
     const q = deviceSearchQuery.trim().toLowerCase();
@@ -618,22 +633,34 @@ function App() {
 
   const devicesByStaff = useMemo(() => {
     const map = {};
-    devices.filter(d => d.manager).forEach(d => {
-      if (!map[d.manager]) map[d.manager] = [];
-      map[d.manager].push(d);
+    devices.forEach(d => {
+      if (d.status === '직원분출' && d.manager) {
+        if (!map[d.manager]) map[d.manager] = [];
+        map[d.manager].push(d);
+      }
     });
     return Object.entries(map).sort((a, b) => b[1].length - a[1].length);
   }, [devices]);
 
   const allDeviceHistories = useMemo(() => {
-    const list = [];
+    const rows = [];
     devices.forEach(d => {
       (d.history || []).forEach((h, i) => {
         if (globalHistoryFilter !== 'ALL' && h.action !== globalHistoryFilter) return;
-        list.push({ ...h, key: `${d.id}_${i}`, deviceType: d.deviceType, model: d.model, macAddress: d.macAddress, serialNumber: d.serialNumber });
+        rows.push({
+          key: `${d.id}_${i}`,
+          timestamp: h.timestamp,
+          action: h.action,
+          deviceType: d.deviceType,
+          model: d.model,
+          macAddress: d.macAddress,
+          serialNumber: d.serialNumber,
+          actor: h.actor,
+          detail: h.detail
+        });
       });
     });
-    return list.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+    return rows.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   }, [devices, globalHistoryFilter]);
 
   const activeAttachmentRecord = useMemo(() => records.find(r => r.id === attachmentModalRecordId) || null, [records, attachmentModalRecordId]);
@@ -650,7 +677,7 @@ function App() {
       return;
     }
     if (found.status !== 'approved') {
-      setAuthNotice({ type: 'warning', message: '관리자 승인 대기 중인 계정입니다.' });
+      setAuthNotice({ type: 'warning', message: '관리자 승인 대기 중인 계정입니다. 승인 후 로그인 가능합니다.' });
       return;
     }
     persistLoginSession(found);
@@ -659,117 +686,48 @@ function App() {
 
   const handleSignupSubmit = async (e) => {
     e.preventDefault();
-    if (members.some(m => m.username === signupForm.username.trim())) {
-      setAuthNotice({ type: 'error', message: '이미 등록된 아이디입니다.' });
+    const u = signupForm.username.trim();
+    if (members.some(m => m.username === u)) {
+      setAuthNotice({ type: 'error', message: '이미 사용 중인 아이디입니다.' });
       return;
     }
-    const nm = {
+    const newMem = {
       id: `mem_${Date.now()}`,
       ...signupForm,
-      username: signupForm.username.trim(),
+      username: u,
       role: 'member',
       status: 'pending',
       createdAt: nowStr()
     };
-    setMembers(prev => [...prev, nm]);
-    await saveDocToCloud('members', nm.id, nm);
-    setAuthNotice({ type: 'success', message: '회원가입 신청이 완료되었습니다. 관리자 승인 후 접속할 수 있습니다.' });
+    const next = [...members, newMem];
+    setMembers(next);
+    localStorage.setItem('ent_members', JSON.stringify(next));
+    await saveDocToCloud('members', newMem.id, newMem);
+    setAuthNotice({ type: 'success', message: '회원가입 신청이 완료되었습니다. 관리자 승인 후 로그인해 주세요.' });
+    setSignupForm({ username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: '' });
     setAuthTab('LOGIN');
   };
 
-  // ===== 편집 잠금 =====
-  const getOtherActiveLock = (id) => {
-    const lock = editLocks[id];
-    if (!lock || lock.editorUsername === activeMember?.username) return null;
+  // ===== 편집 잠금 핸들러 =====
+  const getOtherActiveLock = (recordId) => {
+    const lock = editLocks[recordId];
+    if (!lock) return null;
+    if (lock.editorUsername === activeMember?.username) return null;
     return lock;
   };
-  const releaseEditLock = (id) => {
-    setEditLocks(prev => {
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
+  const acquireEditLock = async (rec) => {
+    const lock = { editorName: activeMember?.name || '알수없음', editorUsername: activeMember?.username || '', lockedAt: nowStr() };
+    setEditLocks(prev => ({ ...prev, [rec.id]: lock }));
+    await saveDocToCloud('editLocks', rec.id, lock);
+  };
+  const releaseEditLock = async (recordId, force = false) => {
+    if (!recordId) return;
+    if (!force && editLocks[recordId]?.editorUsername !== activeMember?.username) return;
+    setEditLocks(prev => { const n = { ...prev }; delete n[recordId]; return n; });
+    await deleteDocFromCloud('editLocks', recordId);
   };
 
-  // ===== 정렬 / 필터 / 복사 =====
-  const handleSort = (key) => setSortConfig(prev => ({ key, direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc' }));
-  const renderSortIndicator = (key) => sortConfig.key === key ? (sortConfig.direction === 'asc' ? ' ▲' : ' ▼') : '';
-  const handleDashboardStatusClick = (st) => {
-    if (statusFilter === st && st !== 'ALL') {
-      setSortConfig(prev => prev.key === 'scheduledDate' ? { key: 'scheduledDate', direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { key: 'scheduledDate', direction: 'asc' });
-    } else {
-      setStatusFilter(st);
-      setSortConfig({ key: 'seq', direction: 'asc' });
-    }
-    setCurrentPage(1);
-  };
-  const handleResetFilters = () => {
-    setSearchQuery(''); setStatusFilter('ALL'); setAgencyFilter('ALL'); setCompanyFilter('ALL');
-    setProductFilter('ALL'); setBranchFilter('ALL'); setWorkerFilter('ALL'); setMonthFilter('ALL');
-    setDateFilter(''); setSortConfig({ key: 'seq', direction: 'asc' }); setCurrentPage(1);
-  };
-  const handleChangeCalendarMonth = (delta) => {
-    setCalendarMonth(prev => {
-      const d = new Date(prev.year, prev.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
-  };
-  const handleJumpToCalendarMonth = (mKey) => {
-    const [y, m] = String(mKey).split('-').map(Number);
-    if (y && m) setCalendarMonth({ year: y, month: m - 1 });
-  };
-  const copyText = (text, msg) => {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    showToast(msg || '클립보드에 복사되었습니다.');
-  };
-  const handleCopyRecord = (rec) => {
-    copyText(`[${rec.customer}] 가입번호:${rec.subNumber || '-'} / 주소:${rec.address || '-'} / 회선수:${getDisplayLines(rec)}회선 / 개통예정:${rec.scheduledDate || '-'}`, '고객 일정 정보가 복사되었습니다.');
-  };
-  const handleCopyDayRecords = (dateKey, dayRecords) => {
-    const txt = `[${dateKey} 일정 ${dayRecords.length}건]\n` + dayRecords.map(r => `- ${r.customer} (${r.subNumber || '-'}) / ${getDisplayLines(r)}회선`).join('\n');
-    copyText(txt, `${dateKey} 일정이 복사되었습니다.`);
-  };
-
-  // ===== 구내공사 CRUD =====
-  const handleAddAgencyOption = () => {
-    const v = newAgencyInput.trim();
-    if (!v) return;
-    setCustomAgencies(prev => [...new Set([...prev, v])]);
-    setFormData(prev => ({ ...prev, agencyName: v }));
-    setNewAgencyInput(''); setShowAddAgency(false);
-  };
-  const handleAddCompanyOption = () => {
-    const v = newCompanyInput.trim();
-    if (!v) return;
-    setCustomCompanies(prev => [...new Set([...prev, v])]);
-    setFormData(prev => ({ ...prev, company: v }));
-    setNewCompanyInput(''); setShowAddCompany(false);
-  };
-  const handleAddProductOption = () => {
-    const v = newProductInput.trim();
-    if (!v) return;
-    setCustomProducts(prev => [...new Set([...prev, v])]);
-    setFormData(prev => ({ ...prev, workType: v }));
-    setNewProductInput(''); setShowAddProduct(false);
-  };
-  const handleProductChangeInForm = (wt) => setFormData(prev => ({ ...prev, workType: wt }));
-  const handleAddWorkerFromSelect = (w) => {
-    if (!w) return;
-    setFormData(prev => ({ ...prev, workers: [...new Set([...(prev.workers || []), w])] }));
-  };
-  const handleAddCustomDayWorker = () => {
-    const v = dayWorkerInput.trim();
-    if (!v) return;
-    setFormData(prev => ({ ...prev, workers: [...new Set([...(prev.workers || []), `${v}(일용)`])] }));
-    setDayWorkerInput('');
-  };
-  const handleRemoveWorker = (w) => setFormData(prev => ({ ...prev, workers: (prev.workers || []).filter(x => x !== w) }));
-
+  // ===== 구내공사 CRUD 및 MAC 양방향 매핑 =====
   const handleOpenModal = (rec = null) => {
     if (rec) {
       const lock = getOtherActiveLock(rec.id);
@@ -777,42 +735,80 @@ function App() {
         setEditLockAlert({ recordId: rec.id, customer: rec.customer, editorName: lock.editorName, editorUsername: lock.editorUsername, lockedAt: lock.lockedAt });
         return;
       }
-      setEditLocks(prev => ({ ...prev, [rec.id]: { editorName: activeMember?.name, editorUsername: activeMember?.username, lockedAt: nowStr() } }));
-      setEditingId(rec.id);
-      const linkedDevs = devices.filter(d =>
+      acquireEditLock(rec);
+      const linked = devices.find(d =>
         (rec.subNumber && d.subNumber === rec.subNumber) ||
         (rec.customer && d.customer === rec.customer)
       );
+      setEditingId(rec.id);
       setFormData({
-        agencyName: '(주)이앤티', company: currentMemberCompany, workType: '단체형IPTV', serviceAction: '신규',
-        cctvInstallType: '실내형',
-        staffName: activeMember?.name || '', customer: '', customerContact: '', subNumber: '', branch: '', manager: '', contact: '',
-        address: '', scheduledDate: new Date().toISOString().slice(0, 10), workers: [],
-        internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
-        unitPrice: 0, customAmount: '', remarks: '개통예정', extraNote: '',
-        cctvIndoorModel: '', cctvIndoorMac: '', cctvOutdoorModel: '', cctvOutdoorMac: '',
-        ...rec,
+        agencyName: rec.agencyName || '(주)이앤티',
+        company: rec.company || currentMemberCompany,
+        workType: rec.workType || '단체형IPTV',
+        serviceAction: rec.serviceAction || '신규',
         cctvInstallType: rec.cctvInstallType || '실내형',
-        cctvIndoorMac: rec.cctvIndoorMac || linkedDevs[0]?.macAddress || '',
-        cctvIndoorModel: rec.cctvIndoorModel || linkedDevs[0]?.model || '',
-        cctvOutdoorMac: rec.cctvOutdoorMac || linkedDevs[1]?.macAddress || '',
-        cctvOutdoorModel: rec.cctvOutdoorModel || linkedDevs[1]?.model || '',
-        workers: getWorkersList(rec)
+        staffName: rec.staffName || '',
+        customer: rec.customer || '',
+        customerContact: rec.customerContact || '',
+        subNumber: rec.subNumber || '',
+        branch: rec.branch || '',
+        manager: rec.manager || '',
+        contact: rec.contact || '',
+        address: rec.address || '',
+        scheduledDate: rec.scheduledDate || new Date().toISOString().slice(0, 10),
+        workers: getWorkersList(rec),
+        internetLines: rec.internetLines || 0,
+        iptvLines: rec.iptvLines ?? rec.lines ?? 0,
+        phoneLines: rec.phoneLines || 0,
+        lines: rec.lines ?? 1,
+        difficultLines: rec.difficultLines || 0,
+        isDifficult: Boolean(rec.isDifficult || (Number(rec.difficultLines) || 0) > 0),
+        unitPrice: rec.unitPrice || 0,
+        customAmount: rec.customAmount ?? '',
+        remarks: rec.remarks || '개통예정',
+        extraNote: rec.extraNote || '',
+        cctvIndoorModel: rec.cctvIndoorModel || linked?.model || '',
+        cctvIndoorMac: rec.cctvIndoorMac || linked?.macAddress || '',
+        cctvOutdoorModel: rec.cctvOutdoorModel || '',
+        cctvOutdoorMac: rec.cctvOutdoorMac || ''
       });
     } else {
       setEditingId(null);
       setFormData({
-        agencyName: '(주)이앤티', company: isAdmin ? '(주)이앤티' : currentMemberCompany, workType: '단체형IPTV', serviceAction: '신규',
+        agencyName: '(주)이앤티',
+        company: isAdmin ? '(주)이앤티' : currentMemberCompany,
+        workType: '단체형IPTV',
+        serviceAction: '신규',
         cctvInstallType: '실내형',
-        staffName: activeMember?.name || '', customer: '', customerContact: '', subNumber: '', branch: '', manager: '', contact: '',
-        address: '', scheduledDate: new Date().toISOString().slice(0, 10), workers: [],
-        internetLines: 0, iptvLines: 0, phoneLines: 0, lines: 1, difficultLines: 0, isDifficult: false,
-        unitPrice: 0, customAmount: '', remarks: '개통예정', extraNote: '',
-        cctvIndoorModel: '', cctvIndoorMac: '', cctvOutdoorModel: '', cctvOutdoorMac: ''
+        staffName: activeMember?.name || '',
+        customer: '',
+        customerContact: '',
+        subNumber: '',
+        branch: '',
+        manager: '',
+        contact: '',
+        address: '',
+        scheduledDate: new Date().toISOString().slice(0, 10),
+        workers: [],
+        internetLines: 0,
+        iptvLines: 0,
+        phoneLines: 0,
+        lines: 1,
+        difficultLines: 0,
+        isDifficult: false,
+        unitPrice: 0,
+        customAmount: '',
+        remarks: '개통예정',
+        extraNote: '',
+        cctvIndoorModel: '',
+        cctvIndoorMac: '',
+        cctvOutdoorModel: '',
+        cctvOutdoorMac: ''
       });
     }
     setIsModalOpen(true);
   };
+
   const handleCloseEditModal = () => {
     if (editingId) releaseEditLock(editingId);
     setIsModalOpen(false);
@@ -825,41 +821,52 @@ function App() {
     const existing = editingId ? records.find(r => r.id === editingId) : null;
     const nextSeq = existing?.seq || (records.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1);
     const payload = {
+      ...existing,
       ...formData,
       id,
       seq: nextSeq,
-      createdAt: existing?.createdAt || nowStr(),
+      company: isAdmin ? formData.company : currentMemberCompany,
+      lines: isIptvProduct(formData.workType) ? Number(formData.iptvLines || 0) : Number(formData.lines || 0),
       updatedAt: nowStr(),
-      attachments: existing?.attachments || []
+      createdAt: existing?.createdAt || nowStr()
     };
-    setRecords(prev => editingId ? prev.map(r => r.id === editingId ? payload : r) : [...prev, payload]);
+
+    const nextRecords = editingId ? records.map(r => r.id === id ? payload : r) : [...records, payload];
+    setRecords(nextRecords);
+    localStorage.setItem('ent_records', JSON.stringify(nextRecords));
     await saveDocToCloud('records', id, payload);
 
-    // MAC 주소 기준 단말관리 자동 매핑
-    const macSet = [normalizeMac(payload.cctvIndoorMac), normalizeMac(payload.cctvOutdoorMac)].filter(m => m.length >= 6);
-    if (macSet.length > 0) {
-      const action = payload.serviceAction || '신규';
+    // MAC 번호 기준 단말관리 자동 매핑 (신규/설변 -> 출고/설치완료, 해지회수 -> 회수)
+    const macTargets = [normalizeMac(formData.cctvIndoorMac), normalizeMac(formData.cctvOutdoorMac)].filter(Boolean);
+    if (macTargets.length > 0) {
+      const macSet = new Set(macTargets);
+      const isRecovery = formData.serviceAction === '해지회수';
       const nextDevices = devices.map(d => {
-        if (!macSet.includes(normalizeMac(d.macAddress))) return d;
-        const isRetrieve = action === '해지회수';
-        const updatedDev = {
-          ...d,
-          status: isRetrieve ? '회수' : '출고/설치완료',
-          customer: payload.customer || d.customer || '',
-          subNumber: payload.subNumber || d.subNumber || '',
-          installedDate: payload.scheduledDate || d.installedDate || '',
-          history: [
-            { timestamp: nowStr(), action: '고객연동', actor: activeMember?.name || '시스템', detail: `${action} 처리 (${payload.customer} / ${payload.subNumber || '-'})` },
-            ...(d.history || [])
-          ]
+        if (!macSet.has(normalizeMac(d.macAddress))) return d;
+        const entry = {
+          timestamp: nowStr(),
+          action: isRecovery ? '상태변경' : '고객연동',
+          actor: activeMember?.name || '시스템',
+          detail: isRecovery
+            ? `해지회수 연동: [${payload.customer} / ${payload.subNumber}] 단말 회수 처리`
+            : `${formData.serviceAction || '신규'} 연동: [${payload.customer} / ${payload.subNumber}] 출고/설치완료 자동 매핑`
         };
-        saveDocToCloud('devices', d.id, updatedDev);
-        return updatedDev;
+        const updated = {
+          ...d,
+          status: isRecovery ? '회수' : '출고/설치완료',
+          customer: payload.customer || d.customer,
+          subNumber: payload.subNumber || d.subNumber,
+          installedDate: payload.scheduledDate || d.installedDate,
+          history: [entry, ...(d.history || [])]
+        };
+        saveDocToCloud('devices', d.id, updated);
+        return updated;
       });
       setDevices(nextDevices);
+      localStorage.setItem('ent_devices', JSON.stringify(nextDevices));
     }
 
-    addAuditLog(editingId ? '수정' : '등록', payload.customer, `${payload.workType} (${payload.serviceAction || '신규'}) 저장`);
+    await addAuditLog(editingId ? '수정' : '등록', payload.customer, `${payload.workType} / ${payload.remarks} (${payload.subNumber})`);
     showToast(editingId ? '구내공사 내역이 수정되었습니다.' : '신규 구내공사 내역이 등록되었습니다.');
     handleCloseEditModal();
   };
@@ -868,18 +875,21 @@ function App() {
     const id = `rec_${Date.now()}`;
     const nextSeq = records.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
     const copy = { ...rec, id, seq: nextSeq, customer: `${rec.customer} (복사)`, createdAt: nowStr(), updatedAt: nowStr() };
-    setRecords(prev => [...prev, copy]);
+    const next = [...records, copy];
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
     await saveDocToCloud('records', id, copy);
-    addAuditLog('등록', copy.customer, '기존 내역 복제 등록');
+    await addAuditLog('등록', copy.customer, '기존 내역 복제 등록');
     showToast('내역이 복제 등록되었습니다.');
   };
 
-  const handleQuickRemarksChange = async (rec, newStatus) => {
-    const updated = { ...rec, remarks: newStatus, updatedAt: nowStr() };
-    setRecords(prev => prev.map(r => r.id === rec.id ? updated : r));
+  const handleQuickRemarksChange = async (rec, newRemarks) => {
+    const updated = { ...rec, remarks: newRemarks, updatedAt: nowStr() };
+    const next = records.map(r => r.id === rec.id ? updated : r);
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
     await saveDocToCloud('records', rec.id, updated);
-    addAuditLog('수정', rec.customer, `진행상태 변경: ${rec.remarks} → ${newStatus}`);
-    showToast(`진행상태가 [${newStatus}]로 변경되었습니다.`);
+    await addAuditLog('수정', rec.customer, `진행상태 변경: ${rec.remarks} → ${newRemarks}`);
   };
 
   const handleDelete = async (e) => {
@@ -889,9 +899,11 @@ function App() {
       return;
     }
     const target = records.find(r => r.id === deleteConfirmId);
-    setRecords(prev => prev.filter(r => r.id !== deleteConfirmId));
+    const next = records.filter(r => r.id !== deleteConfirmId);
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
     await deleteDocFromCloud('records', deleteConfirmId);
-    if (target) addAuditLog('삭제', target.customer, '단건 삭제');
+    if (target) await addAuditLog('삭제', target.customer, `내역 삭제 (${target.subNumber})`);
     setDeleteConfirmId(null);
     showToast('삭제되었습니다.');
   };
@@ -902,61 +914,163 @@ function App() {
       setDeletePasswordError('비밀번호가 일치하지 않습니다.');
       return;
     }
+    const ids = new Set(selectedIds);
+    const next = records.filter(r => !ids.has(r.id));
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
     for (const id of selectedIds) await deleteDocFromCloud('records', id);
-    setRecords(prev => prev.filter(r => !selectedIds.includes(r.id)));
-    addAuditLog('삭제', `${selectedIds.length}건`, '선택 일괄 삭제');
+    await addAuditLog('삭제', `${selectedIds.length}건`, '선택 항목 일괄 삭제');
     setSelectedIds([]);
     setBulkDeleteConfirmOpen(false);
-    showToast('선택한 내역이 일괄 삭제되었습니다.');
+    showToast('선택 항목이 삭제되었습니다.');
   };
 
-  const toggleSelectAll = () => setSelectedIds(selectedIds.length === filteredRecords.length ? [] : filteredRecords.map(r => r.id));
-  const toggleSelectOne = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-
-  const handleBulkStatusChange = async (st) => {
-    const updatedList = records.map(r => selectedIds.includes(r.id) ? { ...r, remarks: st, updatedAt: nowStr() } : r);
-    setRecords(updatedList);
+  const handleBulkStatusChange = async (newStatus) => {
+    const ids = new Set(selectedIds);
+    const next = records.map(r => ids.has(r.id) ? { ...r, remarks: newStatus, updatedAt: nowStr() } : r);
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
     for (const id of selectedIds) {
-      const rec = updatedList.find(r => r.id === id);
+      const rec = next.find(r => r.id === id);
       if (rec) await saveDocToCloud('records', id, rec);
     }
-    showToast(`${selectedIds.length}건이 [${st}]로 변경되었습니다.`);
+    await addAuditLog('수정', `${selectedIds.length}건`, `일괄 진행상태 변경: ${newStatus}`);
+    showToast(`${selectedIds.length}건이 '${newStatus}' 처리되었습니다.`);
   };
 
   const handleBulkFieldsUpdate = async () => {
-    const updatedList = records.map(r => {
-      if (!selectedIds.includes(r.id)) return r;
-      const next = { ...r, updatedAt: nowStr() };
-      if (bulkAgency) next.agencyName = bulkAgency;
-      if (bulkCompany) next.company = bulkCompany;
-      if (bulkProduct) next.workType = bulkProduct;
-      if (bulkWorker === '__CLEAR__') next.workers = [];
-      else if (bulkWorker) next.workers = [bulkWorker];
-      return next;
+    const ids = new Set(selectedIds);
+    const next = records.map(r => {
+      if (!ids.has(r.id)) return r;
+      const u = { ...r, updatedAt: nowStr() };
+      if (bulkAgency) u.agencyName = bulkAgency;
+      if (isAdmin && bulkCompany) u.company = bulkCompany;
+      if (bulkProduct) u.workType = bulkProduct;
+      if (bulkWorker === '__CLEAR__') u.workers = [];
+      else if (bulkWorker) u.workers = [bulkWorker];
+      return u;
     });
-    setRecords(updatedList);
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
     for (const id of selectedIds) {
-      const rec = updatedList.find(r => r.id === id);
+      const rec = next.find(r => r.id === id);
       if (rec) await saveDocToCloud('records', id, rec);
     }
-    showToast(`${selectedIds.length}건 일괄 수정이 적용되었습니다.`);
+    showToast('선택 항목 일괄수정이 적용되었습니다.');
   };
 
-  // ===== 단말관리 CRUD =====
+  // ===== 검색/필터/정렬/복사/백업 =====
+  const handleDashboardStatusClick = (key) => {
+    if (statusFilter === key && key !== 'ALL') {
+      setSortConfig(prev => prev.key === 'scheduledDate' ? { key: 'scheduledDate', direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { key: 'scheduledDate', direction: 'asc' });
+    } else {
+      setStatusFilter(key);
+      setSortConfig({ key: 'seq', direction: 'asc' });
+    }
+    setCurrentPage(1);
+  };
+  const handleSort = (key) => {
+    setSortConfig(prev => ({ key, direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc' }));
+  };
+  const renderSortIndicator = (key) => sortConfig.key === key ? (sortConfig.direction === 'asc' ? ' ▲' : ' ▼') : '';
+  const handleResetFilters = () => {
+    setSearchQuery(''); setStatusFilter('ALL'); setAgencyFilter('ALL'); setCompanyFilter('ALL');
+    setProductFilter('ALL'); setBranchFilter('ALL'); setWorkerFilter('ALL'); setMonthFilter('ALL');
+    setDateFilter(''); setSelectedCalendarDate(''); setSortConfig({ key: 'seq', direction: 'asc' }); setCurrentPage(1);
+  };
+  const toggleSelectAll = () => setSelectedIds(selectedIds.length === filteredRecords.length ? [] : filteredRecords.map(r => r.id));
+  const toggleSelectOne = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
+  const handleChangeCalendarMonth = (delta) => {
+    setCalendarMonth(prev => {
+      const d = new Date(prev.year, prev.month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
+    });
+  };
+  const handleJumpToCalendarMonth = (mKey) => {
+    const [y, m] = String(mKey).split('-').map(Number);
+    if (y && m) setCalendarMonth({ year: y, month: m - 1 });
+  };
+
+  const copyText = (text, msg) => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast(msg);
+  };
+  const handleCopyRecord = (rec) => {
+    const text = `[${rec.scheduledDate || '미정'}] ${rec.customer} / ${rec.subNumber || '-'} / ${rec.address || '-'} / ${getDisplayLines(rec)}회선 / ${rec.remarks || ''}`;
+    copyText(text, '일정 정보가 복사되었습니다.');
+  };
+  const handleCopyDayRecords = (dateKey, list) => {
+    const text = `[${dateKey} 일정 ${list.length}건]\n` + list.map((r, i) => `${i + 1}. ${r.customer} (${r.subNumber || '-'}) - ${getDisplayLines(r)}회선`).join('\n');
+    copyText(text, `${dateKey} 전체 일정이 복사되었습니다.`);
+  };
+
+  const handleAddAgencyOption = () => {
+    const v = newAgencyInput.trim();
+    if (v) { setCustomAgencies(p => [...p, v]); setFormData(p => ({ ...p, agencyName: v })); setNewAgencyInput(''); setShowAddAgency(false); }
+  };
+  const handleAddCompanyOption = () => {
+    const v = newCompanyInput.trim();
+    if (v) { setCustomCompanies(p => [...p, v]); setFormData(p => ({ ...p, company: v })); setNewCompanyInput(''); setShowAddCompany(false); }
+  };
+  const handleAddProductOption = () => {
+    const v = newProductInput.trim();
+    if (v) { setCustomProducts(p => [...p, v]); setFormData(p => ({ ...p, workType: v })); setNewProductInput(''); setShowAddProduct(false); }
+  };
+  const handleProductChangeInForm = (wt) => setFormData(prev => ({ ...prev, workType: wt }));
+  const handleAddWorkerFromSelect = (w) => {
+    if (!w) return;
+    setFormData(prev => ({ ...prev, workers: Array.from(new Set([...(prev.workers || []), w])) }));
+  };
+  const handleAddCustomDayWorker = () => {
+    const v = dayWorkerInput.trim();
+    if (!v) return;
+    const label = v.includes('(일용)') ? v : `${v}(일용)`;
+    setFormData(prev => ({ ...prev, workers: Array.from(new Set([...(prev.workers || []), label])) }));
+    setDayWorkerInput('');
+  };
+  const handleRemoveWorker = (w) => setFormData(prev => ({ ...prev, workers: (prev.workers || []).filter(x => x !== w) }));
+
+  // ===== 단말관리 CRUD / 분출 / 반입 =====
   const handleOpenDeviceModal = (dev = null, preset = null) => {
     setShowCustomDeviceType(false);
     setCustomDeviceTypeInput('');
     if (dev) {
       setEditingDeviceId(dev.id);
-      setDeviceForm({ ...dev });
+      setDeviceForm({
+        deviceType: dev.deviceType || 'CCTV실내용',
+        model: dev.model || '',
+        serialNumber: dev.serialNumber || '',
+        macAddress: dev.macAddress || '',
+        status: dev.status || '보유(재고)',
+        warehouse: dev.warehouse || '본사창고',
+        company: dev.company || currentMemberCompany,
+        customer: dev.customer || '',
+        subNumber: dev.subNumber || '',
+        manager: dev.manager || '',
+        installedDate: dev.installedDate || '',
+        note: dev.note || ''
+      });
     } else {
       setEditingDeviceId(null);
       setDeviceForm({
-        deviceType: 'CCTV실내용', model: '', serialNumber: '', macAddress: '',
-        status: preset ? '출고/설치완료' : '보유(재고)', warehouse: '본사창고',
+        deviceType: 'CCTV실내용',
+        model: '',
+        serialNumber: '',
+        macAddress: '',
+        status: preset ? '출고/설치완료' : '보유(재고)',
+        warehouse: '본사창고',
         company: preset?.company || currentMemberCompany,
-        customer: preset?.customer || '', subNumber: preset?.subNumber || '',
-        manager: '', installedDate: preset?.installedDate || '', note: ''
+        customer: preset?.customer || '',
+        subNumber: preset?.subNumber || '',
+        manager: '',
+        installedDate: preset?.installedDate || '',
+        note: ''
       });
     }
     setIsDeviceModalOpen(true);
@@ -964,65 +1078,55 @@ function App() {
 
   const handleSaveDevice = async (e) => {
     e.preventDefault();
-    const dType = showCustomDeviceType ? customDeviceTypeInput.trim() : deviceForm.deviceType;
-    if (showCustomDeviceType && dType) setCustomDeviceTypes(prev => [...new Set([...prev, dType])]);
     const id = editingDeviceId || `dev_${Date.now()}`;
     const existing = editingDeviceId ? devices.find(d => d.id === editingDeviceId) : null;
-    const payload = {
-      ...deviceForm,
-      deviceType: dType || '기타',
-      id,
-      history: [
-        { timestamp: nowStr(), action: editingDeviceId ? '정보수정' : '신규등록', actor: activeMember?.name || '미확인', detail: `${dType || '기타'} / ${deviceForm.model || '-'} / ${deviceForm.status}` },
-        ...(existing?.history || [])
-      ]
+    const dtype = showCustomDeviceType ? customDeviceTypeInput.trim() : deviceForm.deviceType;
+    if (showCustomDeviceType && dtype) setCustomDeviceTypes(p => [...p, dtype]);
+    const entry = {
+      timestamp: nowStr(),
+      action: editingDeviceId ? '정보수정' : '신규등록',
+      actor: activeMember?.name || '미확인',
+      detail: `${dtype} / ${deviceForm.model || '-'} / ${deviceForm.status}`
     };
-    setDevices(prev => editingDeviceId ? prev.map(d => d.id === editingDeviceId ? payload : d) : [payload, ...prev]);
+    const payload = {
+      ...existing,
+      ...deviceForm,
+      deviceType: dtype || '기타',
+      id,
+      history: [entry, ...(existing?.history || [])],
+      updatedAt: nowStr()
+    };
+    const next = editingDeviceId ? devices.map(d => d.id === id ? payload : d) : [payload, ...devices];
+    setDevices(next);
+    localStorage.setItem('ent_devices', JSON.stringify(next));
     await saveDocToCloud('devices', id, payload);
-    addAuditLog('단말관리', payload.macAddress || payload.serialNumber || payload.model, editingDeviceId ? '단말 정보 수정' : '신규 단말 등록');
+    await addAuditLog('단말관리', payload.macAddress || payload.model || payload.deviceType, `${entry.action}: ${entry.detail}`);
     setIsDeviceModalOpen(false);
-    showToast(editingDeviceId ? '단말 정보가 수정되었습니다.' : '신규 단말이 등록되었습니다.');
+    showToast(editingDeviceId ? '단말 정보가 수정되었습니다.' : '단말이 등록되었습니다.');
   };
 
   const handleQuickDeviceStatusChange = async (dev, newStatus) => {
-    let nextCustomer = dev.customer || '';
-    let nextSubNumber = dev.subNumber || '';
-    let nextInstalledDate = dev.installedDate || '';
+    let customer = dev.customer;
+    let subNumber = dev.subNumber;
     if (newStatus === '회수' && dev.macAddress) {
       const norm = normalizeMac(dev.macAddress);
-      const matchedRec = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
-      if (matchedRec) {
-        nextCustomer = matchedRec.customer || nextCustomer;
-        nextSubNumber = matchedRec.subNumber || nextSubNumber;
-        nextInstalledDate = matchedRec.scheduledDate || nextInstalledDate;
-      }
+      const matched = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
+      if (matched) { customer = matched.customer; subNumber = matched.subNumber; }
     }
-    const updated = {
-      ...dev,
-      status: newStatus,
-      customer: nextCustomer,
-      subNumber: nextSubNumber,
-      installedDate: nextInstalledDate,
-      history: [{ timestamp: nowStr(), action: '상태변경', actor: activeMember?.name || '미확인', detail: `${dev.status} → ${newStatus}${newStatus === '회수' && nextCustomer ? ` (${nextCustomer} / ${nextSubNumber || '-'})` : ''}` }, ...(dev.history || [])]
-    };
-    setDevices(prev => prev.map(d => d.id === dev.id ? updated : d));
+    const entry = { timestamp: nowStr(), action: '상태변경', actor: activeMember?.name || '미확인', detail: `${dev.status} → ${newStatus}` };
+    const updated = { ...dev, status: newStatus, customer, subNumber, history: [entry, ...(dev.history || [])] };
+    const next = devices.map(d => d.id === dev.id ? updated : d);
+    setDevices(next);
+    localStorage.setItem('ent_devices', JSON.stringify(next));
     await saveDocToCloud('devices', dev.id, updated);
-    showToast(`단말 상태가 [${newStatus}]로 변경되었습니다.`);
   };
 
-  const handleDeleteDevice = async (dev) => {
-    setDevices(prev => prev.filter(d => d.id !== dev.id));
-    await deleteDocFromCloud('devices', dev.id);
-    addAuditLog('단말관리', dev.macAddress || dev.model, '단말 삭제');
-    showToast('단말이 삭제되었습니다.');
-  };
-
-  const handleOpenTransferModal = (device, mode) => {
-    setDeviceTransferModal({ device, mode });
+  const handleOpenTransferModal = (dev, mode) => {
+    setDeviceTransferModal({ device: dev, mode });
     setTransferForm({
-      manager: device.manager || '',
-      warehouse: device.warehouse || '본사창고',
-      status: '보유(재고)',
+      manager: mode === 'OUT' ? (dev.manager || '') : '',
+      warehouse: dev.warehouse || '본사창고',
+      status: mode === 'OUT' ? '직원분출' : '보유(재고)',
       date: new Date().toISOString().slice(0, 10),
       note: ''
     });
@@ -1033,19 +1137,24 @@ function App() {
     const { device, mode } = deviceTransferModal;
     const isOut = mode === 'OUT';
     const nextStatus = isOut ? '직원분출' : (transferForm.status || '보유(재고)');
-    const keepCustomerInfo = isOut || nextStatus === '회수';
-    let nextCustomer = keepCustomerInfo ? (device.customer || '') : '';
-    let nextSubNumber = keepCustomerInfo ? (device.subNumber || '') : '';
-    let nextInstalledDate = keepCustomerInfo ? (device.installedDate || '') : '';
-    if (!isOut && nextStatus === '회수' && device.macAddress) {
+    const keepCustomer = !isOut && nextStatus === '회수';
+
+    let nextCustomer = isOut ? device.customer : (keepCustomer ? device.customer : '');
+    let nextSubNumber = isOut ? device.subNumber : (keepCustomer ? device.subNumber : '');
+    if (keepCustomer && device.macAddress) {
       const norm = normalizeMac(device.macAddress);
-      const matchedRec = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
-      if (matchedRec) {
-        nextCustomer = matchedRec.customer || nextCustomer;
-        nextSubNumber = matchedRec.subNumber || nextSubNumber;
-        nextInstalledDate = matchedRec.scheduledDate || nextInstalledDate;
-      }
+      const matched = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
+      if (matched) { nextCustomer = matched.customer; nextSubNumber = matched.subNumber; }
     }
+
+    const entry = {
+      timestamp: nowStr(),
+      action: isOut ? '직원분출' : '직원반입',
+      actor: activeMember?.name || '미확인',
+      detail: isOut
+        ? `[${transferForm.manager}]에게 분출 (${transferForm.date}) ${transferForm.note || ''}`
+        : `[${transferForm.warehouse}] 반입 / 상태: ${nextStatus} ${transferForm.note || ''}`
+    };
     const updated = {
       ...device,
       status: nextStatus,
@@ -1053,69 +1162,65 @@ function App() {
       warehouse: isOut ? device.warehouse : transferForm.warehouse,
       customer: nextCustomer,
       subNumber: nextSubNumber,
-      installedDate: nextInstalledDate,
-      history: [
-        {
-          timestamp: nowStr(),
-          action: isOut ? '직원분출' : '직원반입',
-          actor: activeMember?.name || '미확인',
-          detail: isOut ? `${transferForm.manager}님에게 분출 (${transferForm.date}) ${transferForm.note}` : `${transferForm.warehouse} 반입 / 상태: ${nextStatus}${nextStatus === '회수' ? ` (고객연동 유지: ${nextCustomer || '-'} / ${nextSubNumber || '-'})` : ' (고객매핑 해제)'} ${transferForm.note}`
-        },
-        ...(device.history || [])
-      ]
+      installedDate: isOut ? device.installedDate : (keepCustomer ? device.installedDate : ''),
+      history: [entry, ...(device.history || [])]
     };
-    setDevices(prev => prev.map(d => d.id === device.id ? updated : d));
+    const nextDevs = devices.map(d => d.id === device.id ? updated : d);
+    setDevices(nextDevs);
+    localStorage.setItem('ent_devices', JSON.stringify(nextDevs));
     await saveDocToCloud('devices', device.id, updated);
 
-    if (!isOut && nextStatus !== '회수' && device.macAddress) {
+    // 반입(재고 입고) 시 고객 내역 쪽 MAC 번호 삭제
+    if (!isOut && nextStatus === '보유(재고)' && device.macAddress) {
       const norm = normalizeMac(device.macAddress);
-      const updatedRecs = records.map(r => {
-        const hit1 = normalizeMac(r.cctvIndoorMac) === norm;
-        const hit2 = normalizeMac(r.cctvOutdoorMac) === norm;
-        if (!hit1 && !hit2) return r;
-        const nr = { ...r, cctvIndoorMac: hit1 ? '' : r.cctvIndoorMac, cctvOutdoorMac: hit2 ? '' : r.cctvOutdoorMac };
-        saveDocToCloud('records', r.id, nr);
-        return nr;
+      const nextRecs = records.map(r => {
+        if (normalizeMac(r.cctvIndoorMac) !== norm && normalizeMac(r.cctvOutdoorMac) !== norm) return r;
+        const u = {
+          ...r,
+          cctvIndoorMac: normalizeMac(r.cctvIndoorMac) === norm ? '' : r.cctvIndoorMac,
+          cctvOutdoorMac: normalizeMac(r.cctvOutdoorMac) === norm ? '' : r.cctvOutdoorMac
+        };
+        saveDocToCloud('records', r.id, u);
+        return u;
       });
-      setRecords(updatedRecs);
-      if (editingId) {
-        setFormData(prev => ({
-          ...prev,
-          cctvIndoorMac: normalizeMac(prev.cctvIndoorMac) === norm ? '' : prev.cctvIndoorMac,
-          cctvOutdoorMac: normalizeMac(prev.cctvOutdoorMac) === norm ? '' : prev.cctvOutdoorMac
-        }));
+      setRecords(nextRecs);
+      localStorage.setItem('ent_records', JSON.stringify(nextRecs));
+      if (editingId && normalizeMac(formData.cctvIndoorMac) === norm) {
+        setFormData(prev => ({ ...prev, cctvIndoorMac: '', cctvIndoorModel: '' }));
       }
     }
+
+    await addAuditLog('단말관리', device.macAddress || device.model || device.deviceType, entry.detail);
     setDeviceTransferModal(null);
-    showToast(isOut ? '단말 분출 처리가 완료되었습니다.' : '단말 반입(재고 입고) 처리가 완료되었습니다.');
+    showToast(isOut ? '분출 처리되었습니다.' : '반입 처리되었습니다.');
   };
 
-  // ===== 공지 / 회원 / 첨부파일 / 백업 =====
-  const handleSaveNotice = async (e) => {
-    e.preventDefault();
-    const id = editingNotice?.id || `notice_${Date.now()}`;
-    const payload = { id, ...noticeForm, author: activeMember?.name || '관리자', createdAt: editingNotice?.createdAt || new Date().toISOString().slice(0, 10) };
-    setNotices(prev => editingNotice ? prev.map(n => n.id === id ? payload : n) : [payload, ...prev]);
-    await saveDocToCloud('notices', id, payload);
-    setIsNoticeModalOpen(false);
-    showToast('공지사항이 저장되었습니다.');
+  const handleDeleteDevice = async (dev) => {
+    const next = devices.filter(d => d.id !== dev.id);
+    setDevices(next);
+    localStorage.setItem('ent_devices', JSON.stringify(next));
+    await deleteDocFromCloud('devices', dev.id);
+    await addAuditLog('단말관리', dev.macAddress || dev.model || dev.deviceType, '단말 삭제');
+    showToast('단말이 삭제되었습니다.');
   };
-  const handleDeleteNotice = async (id) => {
-    setNotices(prev => prev.filter(n => n.id !== id));
-    await deleteDocFromCloud('notices', id);
-    showToast('공지사항이 삭제되었습니다.');
-  };
+
+  // ===== 회원 / 공지 / 첨부 / 백업 =====
   const handleCreateDirectMember = async (e) => {
     e.preventDefault();
-    const nm = { id: `mem_${Date.now()}`, ...newMemberForm, role: 'member', status: 'approved', createdAt: nowStr() };
-    setMembers(prev => [...prev, nm]);
-    await saveDocToCloud('members', nm.id, nm);
+    const newMem = { id: `mem_${Date.now()}`, ...newMemberForm, role: 'member', status: 'approved', createdAt: nowStr() };
+    const next = [...members, newMem];
+    setMembers(next);
+    localStorage.setItem('ent_members', JSON.stringify(next));
+    await saveDocToCloud('members', newMem.id, newMem);
+    setNewMemberForm({ username: '', password: '', name: '', company: '(주)이앤티', department: '', phone: '' });
     setNewMemberFormOpen(false);
     showToast('직원이 등록되었습니다.');
   };
   const handleSaveEditedMember = async (e) => {
     e.preventDefault();
-    setMembers(prev => prev.map(m => m.id === editingMember.id ? editingMember : m));
+    const next = members.map(m => m.id === editingMember.id ? editingMember : m);
+    setMembers(next);
+    localStorage.setItem('ent_members', JSON.stringify(next));
     await saveDocToCloud('members', editingMember.id, editingMember);
     setEditingMember(null);
     showToast('회원 정보가 수정되었습니다.');
@@ -1123,102 +1228,144 @@ function App() {
   const handleMemberStatusUpdate = async (id, status, role) => {
     const target = members.find(m => m.id === id);
     if (!target) return;
-    const upd = { ...target, status, role: role || target.role };
-    setMembers(prev => prev.map(m => m.id === id ? upd : m));
-    await saveDocToCloud('members', id, upd);
+    const updated = { ...target, status, role: role || target.role };
+    const next = members.map(m => m.id === id ? updated : m);
+    setMembers(next);
+    localStorage.setItem('ent_members', JSON.stringify(next));
+    await saveDocToCloud('members', id, updated);
     showToast('회원 상태가 변경되었습니다.');
   };
   const handleDeleteMember = async (id) => {
-    setMembers(prev => prev.filter(m => m.id !== id));
+    const next = members.filter(m => m.id !== id);
+    setMembers(next);
+    localStorage.setItem('ent_members', JSON.stringify(next));
     await deleteDocFromCloud('members', id);
-    showToast('계정이 삭제되었습니다.');
+    showToast('회원 계정이 삭제되었습니다.');
   };
+
+  const handleSaveNotice = async (e) => {
+    e.preventDefault();
+    const id = editingNotice?.id || `notice_${Date.now()}`;
+    const payload = { id, ...noticeForm, author: activeMember?.name || '관리자', createdAt: editingNotice?.createdAt || new Date().toISOString().slice(0, 10) };
+    const next = editingNotice ? notices.map(n => n.id === id ? payload : n) : [payload, ...notices];
+    setNotices(next);
+    localStorage.setItem('ent_notices', JSON.stringify(next));
+    await saveDocToCloud('notices', id, payload);
+    setIsNoticeModalOpen(false);
+    showToast('공지사항이 저장되었습니다.');
+  };
+  const handleDeleteNotice = async (id) => {
+    const next = notices.filter(n => n.id !== id);
+    setNotices(next);
+    localStorage.setItem('ent_notices', JSON.stringify(next));
+    await deleteDocFromCloud('notices', id);
+    showToast('공지사항이 삭제되었습니다.');
+  };
+
   const handleAttachmentUpload = async (e, rec) => {
     const files = Array.from(e.target.files || []);
-    if (!files.length) return;
+    if (files.length === 0) return;
     setUploadingFile(true);
-    const added = await Promise.all(files.map(f => new Promise(resolve => {
-      const fr = new FileReader();
-      fr.onload = () => resolve({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: f.name, size: f.size, type: f.type, dataUrl: fr.result });
-      fr.readAsDataURL(f);
-    })));
-    const upd = { ...rec, attachments: [...(rec.attachments || []), ...added] };
-    setRecords(prev => prev.map(r => r.id === rec.id ? upd : r));
-    await saveDocToCloud('records', rec.id, upd);
-    setUploadingFile(false);
-    showToast('첨부파일이 업로드되었습니다.');
+    try {
+      const added = await Promise.all(files.map(f => new Promise((res) => {
+        const reader = new FileReader();
+        reader.onload = () => res({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: f.name, type: f.type, size: f.size, dataUrl: reader.result });
+        reader.readAsDataURL(f);
+      })));
+      const updated = { ...rec, attachments: [...(rec.attachments || []), ...added] };
+      const next = records.map(r => r.id === rec.id ? updated : r);
+      setRecords(next);
+      localStorage.setItem('ent_records', JSON.stringify(next));
+      await saveDocToCloud('records', rec.id, updated);
+      showToast('첨부파일이 추가되었습니다.');
+    } finally {
+      setUploadingFile(false);
+      e.target.value = '';
+    }
   };
   const handleDeleteAttachment = async (rec, attId) => {
-    const upd = { ...rec, attachments: (rec.attachments || []).filter(a => a.id !== attId) };
-    setRecords(prev => prev.map(r => r.id === rec.id ? upd : r));
-    await saveDocToCloud('records', rec.id, upd);
+    const updated = { ...rec, attachments: (rec.attachments || []).filter(a => a.id !== attId) };
+    const next = records.map(r => r.id === rec.id ? updated : r);
+    setRecords(next);
+    localStorage.setItem('ent_records', JSON.stringify(next));
+    await saveDocToCloud('records', rec.id, updated);
     showToast('첨부파일이 삭제되었습니다.');
   };
 
-  // CSV / 백업 / 복원
-  const downloadFile = (content, filename, type) => {
-    const blob = new Blob([content], { type });
-    const url = URL.createObjectURL(blob);
+  const downloadCSV = (filename, headers, rows) => {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
-    a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
   };
   const handleExportCSV = () => {
-    const header = ['No', '대리점명', '공사업체', '상품명', '등록자', '공사담당자', '유치점', '고객명', '고객연락처', '가입번호', '회선수', '정산금액', '개통예정일', '진행상태'];
-    const rows = filteredRecords.map((r, i) => [i + 1, r.agencyName, r.company, r.workType, r.staffName, getWorkersList(r).join('/'), r.branch, r.customer, r.customerContact, r.subNumber, getDisplayLines(r), getRecordTotalPrice(r), r.scheduledDate, r.remarks]);
-    const csv = '\uFEFF' + [header, ...rows].map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-    downloadFile(csv, `ent_iptv_records_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+    downloadCSV(
+      `구내공사_내역_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['No', '대리점명', '공사업체', '상품명', '등록자', '공사담당자', '유치점', '고객명', '고객연락처', '가입번호', '회선수', '개통예정일', '진행상태', '단말MAC'],
+      filteredRecords.map((r, i) => [i + 1, r.agencyName, r.company, r.workType, r.staffName, getWorkersList(r).join('/'), r.branch, r.customer, r.customerContact, r.subNumber, getDisplayLines(r), r.scheduledDate, r.remarks, r.cctvIndoorMac])
+    );
   };
   const handleExportDevicesCSV = () => {
-    const header = ['구분', '모델명', 'S/N', 'MAC', '상태', '보관창고', '담당직원', '설치고객', '가입번호', '설치일'];
-    const rows = filteredDevices.map(d => [d.deviceType, d.model, d.serialNumber, d.macAddress, d.status, d.warehouse, d.manager, d.customer, d.subNumber, d.installedDate]);
-    const csv = '\uFEFF' + [header, ...rows].map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-    downloadFile(csv, `ent_devices_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+    downloadCSV(
+      `단말관리_목록_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['구분', '모델명', 'S/N', 'MAC주소', '상태', '보관창고', '담당직원', '설치고객', '가입번호', '설치일'],
+      filteredDevices.map(d => [d.deviceType, d.model, d.serialNumber, d.macAddress, d.status, d.warehouse, d.manager, d.customer, d.subNumber, d.installedDate])
+    );
   };
   const handleExportBackupJSON = () => {
-    downloadFile(JSON.stringify({ records, devices, members, notices }, null, 2), `ent_backup_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+    const blob = new Blob([JSON.stringify({ records, devices, notices, members }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ent_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
   };
   const handleImportBackupJSON = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const fr = new FileReader();
-    fr.onload = () => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
       try {
-        const data = JSON.parse(fr.result);
-        if (Array.isArray(data.records)) setRecords(data.records);
-        if (Array.isArray(data.devices)) setDevices(data.devices);
-        if (Array.isArray(data.members)) setMembers(data.members);
-        if (Array.isArray(data.notices)) setNotices(data.notices);
-        showToast('백업 파일이 복원되었습니다.');
-      } catch { showToast('유효하지 않은 백업 파일입니다.'); }
+        const data = JSON.parse(reader.result);
+        if (Array.isArray(data.records)) { setRecords(data.records); localStorage.setItem('ent_records', JSON.stringify(data.records)); }
+        if (Array.isArray(data.devices)) { setDevices(data.devices); localStorage.setItem('ent_devices', JSON.stringify(data.devices)); }
+        showToast('백업 데이터를 복원했습니다.');
+      } catch {
+        showToast('잘못된 백업 파일입니다.');
+      }
     };
-    fr.readAsText(file);
+    reader.readAsText(f);
+    e.target.value = '';
   };
-  const handleMigrateLegacyLocalData = () => {
-    showToast('로컬 데이터 동기화를 확인했습니다.');
+  const handleMigrateLegacyLocalData = async () => {
+    const localRecs = safeParse('ent_records', []);
+    for (const r of localRecs) if (r.id) await saveDocToCloud('records', r.id, r);
+    showToast(`로컬 데이터 ${localRecs.length}건을 클라우드 DB로 동기화했습니다.`);
   };
 
 // 단말 MAC 주소 연동 (신규/설변/해지회수) UI는 구내공사 등록/수정 모달 내부에 배치됩니다.
 if (!activeMember) {
 return (
-<div className="min-h-screen bg-gradient-to-br from-[#041436] via-[#07245E] to-[#0a2f78] flex items-center justify-center p-4">
-<div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-white/20">
-<div className="lg:col-span-5 bg-gradient-to-b from-[#041436] to-[#07245E] text-white p-8 sm:p-10 flex flex-col justify-between">
+<div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
+<div className="w-full max-w-4xl bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+<div className="lg:col-span-5 bg-[#07245E] text-white p-8 sm:p-10 flex flex-col justify-between">
 <div>
 <EntBrandLogo />
-<h1 className="mt-6 text-2xl font-black tracking-tight">(주)이앤티 구내공사 관리시스템</h1>
-<p className="mt-2 text-xs text-blue-200/80 leading-relaxed">
-단체형 IPTV · SME · CCTV · U+zone 구내공사 및 단말 재고 통합 관리 전산망입니다. 승인된 임직원만 접속할 수 있습니다.
+<h1 className="mt-7 text-xl sm:text-2xl font-bold tracking-tight">(주)이앤티 구내공사 관리시스템</h1>
+<p className="mt-2.5 text-xs text-blue-100/80 leading-relaxed">
+단체형 IPTV · SME · CCTV · U+zone 구내공사 및 단말 재고 통합 관리 전산망입니다.
 </p>
-<div className="mt-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border bg-white/10 border-white/20">
-<span className={`w-2 h-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
-<span>{dbStatus === 'connected' ? '클라우드 DB 실시간 연동됨' : dbStatus === 'error' ? '로컬 모드 동작중 (DB 확인 필요)' : '클라우드 DB 연결중...'}</span>
+<div className="mt-6 inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-medium bg-white/10 text-blue-50">
+<span className={`w-2 h-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-rose-400' : 'bg-amber-300 animate-pulse'}`} />
+<span>{dbStatus === 'connected' ? '클라우드 DB 연동됨' : dbStatus === 'error' ? '로컬 모드 동작중' : 'DB 연결중...'}</span>
 </div>
 {dbStatus === 'error' && dbErrorMessage && (
-<p className="mt-2 text-[11px] text-red-200/90 leading-snug">{dbErrorMessage}</p>
+<p className="mt-2 text-[11px] text-rose-200 leading-snug">{dbErrorMessage}</p>
 )}
 </div>
-<p className="text-[11px] text-blue-200/60 mt-6">© (주)이앤티 Electric &amp; Telecom. All rights reserved.</p>
+<p className="text-[11px] text-blue-200/60 mt-8">© (주)이앤티 Electric &amp; Telecom</p>
 </div>
 
 <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
@@ -1226,22 +1373,22 @@ return (
 <button
 type="button"
 onClick={() => { setAuthTab('LOGIN'); setAuthNotice({ type: '', message: '' }); }}
-className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${authTab === 'LOGIN' ? 'bg-[#07245E] text-white shadow' : 'text-slate-600'}`}
+className={`flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${authTab === 'LOGIN' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
 >
 <Icons.LogIn className="w-4 h-4" /> 직원 로그인
 </button>
 <button
 type="button"
 onClick={() => { setAuthTab('SIGNUP'); setAuthNotice({ type: '', message: '' }); }}
-className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${authTab === 'SIGNUP' ? 'bg-[#07245E] text-white shadow' : 'text-slate-600'}`}
+className={`flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${authTab === 'SIGNUP' ? 'bg-white text-[#07245E] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
 >
 <Icons.UserPlus className="w-4 h-4" /> 회원가입 신청
 </button>
 </div>
 
 {authNotice.message && (
-<div className={`mb-4 p-3.5 rounded-xl text-xs font-bold border flex items-start gap-2 ${
-authNotice.type === 'error' ? 'bg-red-50 text-red-700 border-red-200' :
+<div className={`mb-4 p-3 rounded-xl text-xs font-medium border flex items-start gap-2 ${
+authNotice.type === 'error' ? 'bg-rose-50 text-rose-700 border-rose-200' :
 authNotice.type === 'warning' ? 'bg-amber-50 text-amber-800 border-amber-200' :
 'bg-emerald-50 text-emerald-800 border-emerald-200'
 }`}>
@@ -1253,7 +1400,7 @@ authNotice.type === 'warning' ? 'bg-amber-50 text-amber-800 border-amber-200' :
 {authTab === 'LOGIN' ? (
 <form onSubmit={handleLoginSubmit} className="space-y-4">
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1.5">아이디</label>
+<label className="block text-xs font-semibold text-slate-600 mb-1.5">아이디</label>
 <input
 type="text"
 required
@@ -1261,11 +1408,11 @@ autoComplete="username"
 placeholder="아이디를 입력하세요"
 value={loginForm.username}
 onChange={e => setLoginForm({ ...loginForm, username: e.target.value })}
-className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#07245E]"
+className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#07245E]/20 focus:border-[#07245E] transition-colors"
 />
 </div>
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1.5">비밀번호</label>
+<label className="block text-xs font-semibold text-slate-600 mb-1.5">비밀번호</label>
 <input
 type="password"
 required
@@ -1273,47 +1420,47 @@ autoComplete="current-password"
 placeholder="비밀번호를 입력하세요"
 value={loginForm.password}
 onChange={e => setLoginForm({ ...loginForm, password: e.target.value })}
-className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#07245E]"
+className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#07245E]/20 focus:border-[#07245E] transition-colors"
 />
 </div>
 <button
 type="submit"
-className="w-full py-3.5 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 text-sm"
+className="w-full py-3 mt-1 bg-[#07245E] hover:bg-[#0b317d] text-white font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 text-sm"
 >
-<Icons.LogIn className="w-4 h-4 text-[#F4BE17]" /> 시스템 접속하기
+로그인
 </button>
 </form>
 ) : (
 <form onSubmit={handleSignupSubmit} className="space-y-3">
 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1">희망 아이디 *</label>
-<input type="text" required value={signupForm.username} onChange={e => setSignupForm({ ...signupForm, username: e.target.value })} placeholder="영문/숫자 아이디" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
+<label className="block text-xs font-semibold text-slate-600 mb-1">희망 아이디 *</label>
+<input type="text" required value={signupForm.username} onChange={e => setSignupForm({ ...signupForm, username: e.target.value })} placeholder="영문/숫자 아이디" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#07245E]" />
 </div>
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1">비밀번호 *</label>
-<input type="password" required value={signupForm.password} onChange={e => setSignupForm({ ...signupForm, password: e.target.value })} placeholder="비밀번호 입력" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
+<label className="block text-xs font-semibold text-slate-600 mb-1">비밀번호 *</label>
+<input type="password" required value={signupForm.password} onChange={e => setSignupForm({ ...signupForm, password: e.target.value })} placeholder="비밀번호 입력" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#07245E]" />
 </div>
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1">성명 *</label>
-<input type="text" required value={signupForm.name} onChange={e => setSignupForm({ ...signupForm, name: e.target.value })} placeholder="실명 입력" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
+<label className="block text-xs font-semibold text-slate-600 mb-1">성명 *</label>
+<input type="text" required value={signupForm.name} onChange={e => setSignupForm({ ...signupForm, name: e.target.value })} placeholder="실명 입력" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#07245E]" />
 </div>
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1">소속 공사업체 *</label>
-<select value={signupForm.company} onChange={e => setSignupForm({ ...signupForm, company: e.target.value })} className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-white font-bold">
+<label className="block text-xs font-semibold text-slate-600 mb-1">소속 공사업체 *</label>
+<select value={signupForm.company} onChange={e => setSignupForm({ ...signupForm, company: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white font-medium focus:outline-none focus:border-[#07245E]">
 {allCompanyOptions.map(c => <option key={c} value={c}>{c}</option>)}
 </select>
 </div>
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1">부서 / 직책</label>
-<input type="text" value={signupForm.department} onChange={e => setSignupForm({ ...signupForm, department: e.target.value })} className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
+<label className="block text-xs font-semibold text-slate-600 mb-1">부서 / 직책</label>
+<input type="text" value={signupForm.department} onChange={e => setSignupForm({ ...signupForm, department: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#07245E]" />
 </div>
 <div>
-<label className="block text-xs font-bold text-slate-700 mb-1">연락처</label>
-<input type="tel" value={signupForm.phone} onChange={e => setSignupForm({ ...signupForm, phone: e.target.value })} placeholder="010-0000-0000" className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm" />
+<label className="block text-xs font-semibold text-slate-600 mb-1">연락처</label>
+<input type="tel" value={signupForm.phone} onChange={e => setSignupForm({ ...signupForm, phone: e.target.value })} placeholder="010-0000-0000" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#07245E]" />
 </div>
 </div>
-<button type="submit" className="w-full py-3 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabold rounded-xl shadow-md text-sm">
+<button type="submit" className="w-full py-2.5 mt-1 bg-[#07245E] hover:bg-[#0b317d] text-white font-semibold rounded-xl transition-colors text-sm">
 관리자 승인 요청하기
 </button>
 </form>
@@ -1326,53 +1473,53 @@ className="w-full py-3.5 bg-[#07245E] hover:bg-[#0a307a] text-white font-extrabo
 
 // ================= 메인 대시보드 및 리스트 화면 =================
 return (
-<div className="min-h-screen bg-slate-100 pb-24 sm:pb-12">
-<header className="bg-gradient-to-r from-[#041436] via-[#07245E] to-[#0a2f78] text-white sticky top-0 z-30 shadow-lg border-b-2 border-[#F4BE17]">
+<div className="min-h-screen bg-slate-50 pb-24 sm:pb-12">
+<header className="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
 <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
 <div className="flex items-center gap-3">
 <EntBrandLogo compact />
 <div>
 <div className="flex items-center gap-2 flex-wrap">
-<h1 className="text-sm sm:text-lg font-extrabold tracking-tight leading-tight">(주)이앤티 구내공사 관리시스템</h1>
-<span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+<h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight leading-tight">(주)이앤티 구내공사 관리시스템</h1>
+<span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
 dbStatus === 'connected'
-? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+? 'bg-emerald-50 text-emerald-700 border-emerald-200'
 : dbStatus === 'error'
-? 'bg-red-500/20 text-red-200 border-red-400/40'
-: 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+? 'bg-rose-50 text-rose-700 border-rose-200'
+: 'bg-amber-50 text-amber-700 border-amber-200'
 }`}>
-<span className={`w-1.5 h-1.5 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'error' ? 'bg-red-400' : 'bg-amber-300 animate-pulse'}`} />
-{dbStatus === 'connected' ? 'DB 실시간 연동' : dbStatus === 'error' ? '로컬 모드' : 'DB 연결중'}
+<span className={`w-1.5 h-1.5 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-500' : dbStatus === 'error' ? 'bg-rose-500' : 'bg-amber-400 animate-pulse'}`} />
+{dbStatus === 'connected' ? '실시간 연동' : dbStatus === 'error' ? '로컬 모드' : '연결중'}
 </span>
 </div>
-<p className="text-[11px] text-blue-200/80 hidden sm:block">
-{isAdmin ? '최고관리자 모드 · 전체 공사업체 통합 관리' : `${currentMemberCompany} 소속 · 전용 현황 조회`}
+<p className="text-[11px] text-slate-500 hidden sm:block">
+{isAdmin ? '최고관리자 · 전체 공사업체 통합 관리' : `${currentMemberCompany} 소속`}
 </p>
 </div>
 </div>
 
 <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
 {/* 구내공사 ↔ 단말관리 전환 탭 */}
-<div className="inline-flex rounded-xl bg-white/10 p-0.5 border border-white/20 text-xs font-extrabold">
+<div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs font-semibold">
 <button
 type="button"
 onClick={() => setActiveTab('CONSTRUCTION')}
-className={`px-3 py-1.5 rounded-lg transition-colors ${activeTab === 'CONSTRUCTION' ? 'bg-[#F4BE17] text-[#07245E] shadow' : 'text-blue-100 hover:text-white'}`}
+className={`px-3 py-1.5 rounded-lg transition-colors ${activeTab === 'CONSTRUCTION' ? 'bg-[#07245E] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
 >
 구내공사 관리
 </button>
 <button
 type="button"
 onClick={() => setActiveTab('DEVICES')}
-className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1 ${activeTab === 'DEVICES' ? 'bg-[#F4BE17] text-[#07245E] shadow' : 'text-blue-100 hover:text-white'}`}
+className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1 ${activeTab === 'DEVICES' ? 'bg-[#07245E] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
 >
 <Icons.Cpu className="w-3.5 h-3.5" /> 단말관리
 </button>
 </div>
 
-<div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs">
-<span className="font-extrabold text-[#F4BE17]">{activeMember.name}</span>
-<span className="text-blue-200">({isAdmin ? '관리자' : currentMemberCompany})</span>
+<div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+<span className="font-bold text-slate-900">{activeMember.name}</span>
+<span className="text-slate-500">({isAdmin ? '관리자' : currentMemberCompany})</span>
 </div>
 
 {isAdmin && (
@@ -1380,20 +1527,20 @@ className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center ga
 <button
 type="button"
 onClick={() => setIsMemberModalOpen(true)}
-className="relative px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold inline-flex items-center gap-1.5"
+className="relative px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
 >
-<Icons.Users className="w-3.5 h-3.5 text-[#F4BE17]" />
-<span className="hidden sm:inline">회원승인·연락처</span>
+<Icons.Users className="w-3.5 h-3.5 text-[#07245E]" />
+<span className="hidden sm:inline">회원관리</span>
 {pendingMembers.length > 0 && (
-<span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold">{pendingMembers.length}</span>
+<span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">{pendingMembers.length}</span>
 )}
 </button>
 <button
 type="button"
 onClick={() => setIsAuditModalOpen(true)}
-className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold inline-flex items-center gap-1.5"
+className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
 >
-<Icons.History className="w-3.5 h-3.5 text-[#F4BE17]" />
+<Icons.History className="w-3.5 h-3.5 text-[#07245E]" />
 <span className="hidden sm:inline">작업로그</span>
 </button>
 </>
@@ -1410,7 +1557,7 @@ setShowPasswordModal(true);
 setIsMasked(true);
 }
 }}
-className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 border ${isMasked ? 'bg-amber-400/20 text-[#F4BE17] border-[#F4BE17]/40' : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'}`}
+className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 border transition-colors ${isMasked ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}
 >
 {isMasked ? <Icons.Lock className="w-3.5 h-3.5" /> : <Icons.Unlock className="w-3.5 h-3.5" />}
 <span className="hidden sm:inline">{isMasked ? '마스킹중' : '해제됨'}</span>
@@ -1424,7 +1571,7 @@ setIsModalOpen(false);
 setEditingId(null);
 persistLoginSession(null);
 }}
-className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 text-xs font-bold inline-flex items-center gap-1"
+className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
 >
 <Icons.LogOut className="w-3.5 h-3.5" />
 <span className="hidden sm:inline">로그아웃</span>
@@ -1437,7 +1584,7 @@ className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 bo
 {activeTab === 'CONSTRUCTION' ? (
 <>
 {/* 상단 요약 ~ 공지사항까지 PC 화면에서 스크롤 시 고정 */}
-<div className="lg:sticky lg:top-[58px] lg:z-20 bg-slate-100 pt-1 pb-2 space-y-3 border-b border-slate-200/80">
+<div className="lg:sticky lg:top-[58px] lg:z-20 bg-slate-50 pt-1 pb-2 space-y-3 border-b border-slate-200/70">
 {dbStatus === 'error' && dbErrorMessage && (
 <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-start gap-2">
 <Icons.AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
@@ -1464,19 +1611,19 @@ return (
 key={item.key}
 type="button"
 onClick={() => setProductFilter(item.key)}
-className={`text-left p-3.5 rounded-2xl border transition-all relative overflow-hidden ${
+className={`text-left p-3.5 rounded-xl border transition-all relative overflow-hidden ${
 active
-? 'bg-[#07245E] text-white border-[#07245E] shadow-md ring-2 ring-[#F4BE17]'
-: 'bg-white text-slate-800 border-slate-200 hover:border-[#07245E]/40 hover:shadow-sm'
+? 'bg-[#07245E] text-white border-[#07245E] shadow-sm'
+: 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
 }`}
 >
-<div className={`text-xs font-extrabold truncate ${active ? 'text-[#F4BE17]' : 'text-slate-600'}`}>{item.label}</div>
+<div className={`text-xs font-semibold truncate ${active ? 'text-blue-100' : 'text-slate-500'}`}>{item.label}</div>
 <div className="mt-1.5 flex items-baseline justify-between gap-2">
-<span className="text-lg sm:text-xl font-black">{item.count}<span className="text-xs font-bold ml-0.5">건</span></span>
-<span className={`text-xs font-bold ${active ? 'text-blue-200' : 'text-blue-700'}`}>{item.lines.toLocaleString()}회선</span>
+<span className="text-lg sm:text-xl font-bold">{item.count}<span className="text-xs font-medium ml-0.5">건</span></span>
+<span className={`text-xs font-semibold ${active ? 'text-blue-200' : 'text-[#07245E]'}`}>{item.lines.toLocaleString()}회선</span>
 </div>
 {isAdmin && (
-<div className={`mt-1 text-[11px] font-mono font-bold ${active ? 'text-white/90' : 'text-slate-500'}`}>
+<div className={`mt-1 text-[11px] font-mono ${active ? 'text-blue-100/90' : 'text-slate-500'}`}>
 {item.amount.toLocaleString()}원
 </div>
 )}
@@ -1489,12 +1636,12 @@ active
 <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
 {[
 { key: 'ALL', label: '전체 내역', bar: 'bg-[#07245E]', badge: 'text-[#07245E]', cardBg: 'bg-white' },
-{ key: '정산완료', label: '정산완료', bar: 'bg-sky-400', badge: 'text-sky-700', cardBg: 'bg-sky-50/70' },
-{ key: '개통완료', label: '개통완료', bar: 'bg-emerald-400', badge: 'text-emerald-700', cardBg: 'bg-emerald-50/70' },
-{ key: '개통예정', label: '개통예정', bar: 'bg-rose-400', badge: 'text-rose-700', cardBg: 'bg-rose-50/70' },
-{ key: '개통대기', label: '개통대기', bar: 'bg-orange-400', badge: 'text-orange-700', cardBg: 'bg-orange-50/70' },
-{ key: '신규청약', label: '신규청약', bar: 'bg-purple-400', badge: 'text-purple-700', cardBg: 'bg-purple-50/70' },
-{ key: '보류', label: '보류', bar: 'bg-amber-400', badge: 'text-amber-700', cardBg: 'bg-white' },
+{ key: '정산완료', label: '정산완료', bar: 'bg-sky-500', badge: 'text-sky-700', cardBg: 'bg-white' },
+{ key: '개통완료', label: '개통완료', bar: 'bg-emerald-500', badge: 'text-emerald-700', cardBg: 'bg-white' },
+{ key: '개통예정', label: '개통예정', bar: 'bg-rose-500', badge: 'text-rose-700', cardBg: 'bg-white' },
+{ key: '개통대기', label: '개통대기', bar: 'bg-orange-500', badge: 'text-orange-700', cardBg: 'bg-white' },
+{ key: '신규청약', label: '신규청약', bar: 'bg-purple-500', badge: 'text-purple-700', cardBg: 'bg-white' },
+{ key: '보류', label: '보류', bar: 'bg-amber-500', badge: 'text-amber-700', cardBg: 'bg-white' },
 { key: '취소', label: '취소', bar: 'bg-slate-400', badge: 'text-slate-600', cardBg: 'bg-white' }
 ].map(st => {
 const stat = summary[st.key] || { count: 0, lines: 0, amount: 0 };
@@ -1504,33 +1651,35 @@ return (
 key={st.key}
 type="button"
 onClick={() => handleDashboardStatusClick(st.key)}
-className={`${st.cardBg} rounded-2xl p-3.5 text-left border transition-all relative overflow-hidden ${
-active ? 'border-[#07245E] ring-2 ring-[#07245E]/20 shadow-md -translate-y-0.5' : 'border-slate-200 hover:border-slate-300 shadow-sm'
+className={`${st.cardBg} rounded-xl p-3 text-left border transition-all relative overflow-hidden ${
+active ? 'border-[#07245E] ring-1 ring-[#07245E]/20 bg-blue-50/30' : 'border-slate-200 hover:border-slate-300'
 }`}
 >
-<div className={`absolute top-0 left-0 right-0 h-1 ${st.bar}`} />
 <div className="flex items-center justify-between gap-1">
-<span className={`text-xs font-extrabold ${st.badge}`}>{st.label}</span>
+<span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${st.badge}`}>
+<span className={`w-1.5 h-1.5 rounded-full ${st.bar}`} />
+{st.label}
+</span>
 {active && st.key !== 'ALL' && (
-<span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/80 text-[#07245E]">
+<span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-[#07245E]">
 {sortConfig.key === 'scheduledDate' ? `날짜${sortConfig.direction === 'asc' ? '▲' : '▼'}` : '순번▲'}
 </span>
 )}
 </div>
 <div className="mt-1.5 flex items-baseline justify-between">
-<span className="text-xl font-black text-slate-900">{stat.count}<span className="text-xs font-bold text-slate-500 ml-0.5">건</span></span>
-<span className="text-xs font-bold text-slate-600">{stat.lines.toLocaleString()}회선</span>
+<span className="text-lg font-bold text-slate-900">{stat.count}<span className="text-xs font-medium text-slate-400 ml-0.5">건</span></span>
+<span className="text-xs font-medium text-slate-500">{stat.lines.toLocaleString()}회선</span>
 </div>
 {isAdmin && (
-<div className="mt-1 text-[11px] font-mono font-bold text-slate-500">{stat.amount.toLocaleString()}원</div>
+<div className="mt-0.5 text-[11px] font-mono text-slate-400">{stat.amount.toLocaleString()}원</div>
 )}
 </button>
 );
 })}
 </section>
 
-<section className="bg-white rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-[#07245E] p-3.5 sm:p-4">
-<div className="flex items-center justify-between gap-2 mb-2">
+<section className="bg-white rounded-xl border border-slate-200 px-4 py-3">
+<div className="flex items-center justify-between mb-1.5">
 <h2 className="text-xs sm:text-sm font-extrabold text-[#07245E] flex items-center gap-1.5">
 <Icons.Megaphone className="w-4 h-4 text-[#F4BE17]" /> 공지사항
 </h2>
