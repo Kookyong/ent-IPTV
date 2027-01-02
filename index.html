@@ -2223,8 +2223,9 @@ function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden border border-slate-200">
             <div className="px-6 py-4 bg-[#07245E] text-white flex justify-between items-center"><h3 className="text-base font-bold">보안 인증 (마스킹 해제)</h3><button type="button" onClick={() => setShowPasswordModal(false)}><Icons.X className="w-5 h-5" /></button></div>
-            <form onSubmit={e => { e.preventDefault(); if (passwordInput === 'ronaldono9!@' || passwordInput === '1234') { setIsMasked(false); setShowPasswordModal(false); } else setPasswordError('비밀번호가 일치하지 않습니다.'); }} className="p-6">
-              <input type="password" autoFocus placeholder="관리자 비밀번호 입력" value={passwordInput} onChange={e => { setPasswordInput(e.target.value); setPasswordError(''); }} className="w-full px-4 py-2.5 border rounded-xl mb-2 text-center font-mono" />
+            <form onSubmit={e => { e.preventDefault(); const latestMember = members.find(m => m.username === activeMember?.username) || activeMember; if (latestMember?.password && passwordInput === latestMember.password) { setIsMasked(false); setShowPasswordModal(false); } else setPasswordError('본인 계정 비밀번호가 일치하지 않습니다.'); }} className="p-6">
+              <p className="text-xs text-slate-500 mb-3 text-center">마스킹을 해제하려면 <strong className="text-[#07245E]">{activeMember?.name}</strong> 님의 계정 비밀번호를 입력하세요.</p>
+              <input type="password" autoFocus placeholder="본인 계정 비밀번호 입력" value={passwordInput} onChange={e => { setPasswordInput(e.target.value); setPasswordError(''); }} className="w-full px-4 py-2.5 border rounded-xl mb-2 text-center font-mono" />
               {passwordError && <p className="text-red-500 text-xs text-center mb-2">{passwordError}</p>}
               <div className="flex justify-end gap-2 mt-4"><button type="button" onClick={() => setShowPasswordModal(false)} className="px-4 py-2 border rounded-xl text-xs">취소</button><button type="submit" className="px-4 py-2 bg-[#07245E] text-white rounded-xl text-xs font-bold">잠금 해제</button></div>
             </form>
