@@ -259,6 +259,8 @@ function App() {
   });
   const [deviceTransferModal, setDeviceTransferModal] = useState(null);
   const [transferForm, setTransferForm] = useState({ manager: '', warehouse: '본사창고', status: '보유(재고)', date: new Date().toISOString().slice(0, 10), note: '' });
+  const [bulkDeviceTransferModal, setBulkDeviceTransferModal] = useState(null);
+  const [bulkTransferForm, setBulkTransferForm] = useState({ manager: '', warehouse: '본사창고', status: '보유(재고)', date: new Date().toISOString().slice(0, 10), note: '' });
   const [historyModalDeviceId, setHistoryModalDeviceId] = useState(null);
 
   // ===== 토스트 알림 =====
@@ -885,6 +887,120 @@ function App() {
     for (const id of selectedDeviceIds) await deleteDocFromCloud('devices', id);
     await addAuditLog('단말관리', `${selectedDeviceIds.length}대`, '선택 단말 일괄 삭제');
     setSelectedDeviceIds([]); showToast(`선택한 단말 ${ids.size}대가 삭제되었습니다.`);
+  };
+  const handleOpenBulkTransferModal = (mode) => {
+    if (selectedDeviceIds.length === 0) return;
+    setBulkDeviceTransferModal({ mode, count: selectedDeviceIds.length });
+    setBulkTransferForm({
+      manager: '',
+      warehouse: '본사창고',
+      status: mode === 'OUT' ? '직원분출' : '보유(재고)',
+      date: new Date().toISOString().slice(0, 10),
+      note: ''
+    });
+  };
+  const handleSubmitBulkDeviceTransfer = async (e) => {
+    e.preventDefault();
+    if (!bulkDeviceTransferModal || selectedDeviceIds.length === 0) return;
+    const isOut = bulkDeviceTransferModal.mode === 'OUT';
+    const nextStatus = isOut ? '직원분출' : (bulkTransferForm.status || '보유(재고)');
+    const keepCustomer = !isOut && nextStatus === '회수';
+    const ids = new Set(selectedDeviceIds);
+    const macsToClear = new Set();
+
+    const nextDevs = devices.map(device => {
+      if (!ids.has(device.id)) return device;
+      let nextCustomer = isOut ? device.customer : (keepCustomer ? device.customer : '');
+      let nextSubNumber = isOut ? device.subNumber : (keepCustomer ? device.subNumber : '');
+      if (keepCustomer && device.macAddress) {
+        const norm = normalizeMac(device.macAddress);
+        const matched = records.find(r => normalizeMac(r.cctvIndoorMac) === norm || normalizeMac(r.cctvOutdoorMac) === norm);
+        if (matched) { nextCustomer = matched.customer; nextSubNumber = matched.subNumber; }
+      }
+      if (!isOut && nextStatus === '보유(재고)' && device.macAddress) {
+        macsToClear.add(normalizeMac(device.macAddress));
+      }
+      const entry = {
+        timestamp: nowStr(),
+        action: isOut ? '직원분출' : '직원반입',
+        actor: activeMember?.name || '미확인',
+        detail: isOut
+          ? `[일괄] [${bulkTransferForm.manager}]에게 분출 (${bulkTransferForm.date}) ${bulkTransferForm.note || ''}`
+          : `[일괄] [${bulkTransferForm.warehouse}] 반입 / 상태: ${nextStatus} ${bulkTransferForm.note || ''}`
+      };
+      const updated = {
+        ...device,
+        status: nextStatus,
+        manager: isOut ? bulkTransferForm.manager : '',
+        warehouse: isOut ? device.warehouse : bulkTransferForm.warehouse,
+        customer: nextCustomer,
+        subNumber: nextSubNumber,
+        installedDate: isOut ? device.installedDate : (keepCustomer ? device.installedDate : ''),
+        history: [entry, ...(device.history || [])],
+        updatedAt: nowStr()
+      };
+      saveDocToCloud('devices', device.id, updated);
+      return updated;
+    });
+
+    setDevices(nextDevs);
+    localStorage.setItem('ent_devices', JSON.stringify(nextDevs));
+
+    if (macsToClear.size > 0) {
+      const nextRecs = records.map(r => {
+        const inNorm = normalizeMac(r.cctvIndoorMac);
+        const outNorm = normalizeMac(r.cctvOutdoorMac);
+        if (!macsToClear.has(inNorm) && !macsToClear.has(outNorm)) return r;
+        const u = {
+          ...r,
+          cctvIndoorMac: macsToClear.has(inNorm) ? '' : r.cctvIndoorMac,
+          cctvOutdoorMac: macsToClear.has(outNorm) ? '' : r.cctvOutdoorMac
+        };
+        saveDocToCloud('records', r.id, u);
+        return u;
+      });
+      setRecords(nextRecs);
+      localStorage.setItem('ent_records', JSON.stringify(nextRecs));
+    }
+
+    await addAuditLog(
+      '단말관리',
+      `${selectedDeviceIds.length}대`,
+      isOut ? `일괄 분출: ${bulkTransferForm.manager} (${bulkTransferForm.date})` : `일괄 반입: ${bulkTransferForm.warehouse} / ${nextStatus} (${bulkTransferForm.date})`
+    );
+    setBulkDeviceTransferModal(null);
+    setSelectedDeviceIds([]);
+    showToast(isOut ? `선택한 ${ids.size}대가 일괄 분출되었습니다.` : `선택한 ${ids.size}대가 일괄 반입되었습니다.`);
+  };
+  const handleBulkDeviceStatusChange = async (newStatus) => {
+    if (!newStatus || selectedDeviceIds.length === 0) return;
+    const ids = new Set(selectedDeviceIds);
+    const nextDevs = devices.map(dev => {
+      if (!ids.has(dev.id)) return dev;
+      const entry = { timestamp: nowStr(), action: '상태변경', actor: activeMember?.name || '미확인', detail: `[일괄] ${dev.status} → ${newStatus}` };
+      const updated = { ...dev, status: newStatus, history: [entry, ...(dev.history || [])], updatedAt: nowStr() };
+      saveDocToCloud('devices', dev.id, updated);
+      return updated;
+    });
+    setDevices(nextDevs);
+    localStorage.setItem('ent_devices', JSON.stringify(nextDevs));
+    await addAuditLog('단말관리', `${selectedDeviceIds.length}대`, `일괄 상태변경: ${newStatus}`);
+    showToast(`선택한 ${ids.size}대의 상태가 '${newStatus}'(으)로 변경되었습니다.`);
+  };
+  const handleBulkDeviceWarehouseChange = async (newWarehouse) => {
+    if (!newWarehouse || selectedDeviceIds.length === 0) return;
+    const ids = new Set(selectedDeviceIds);
+    const nextDevs = devices.map(dev => {
+      if (!ids.has(dev.id)) return dev;
+      const entry = { timestamp: nowStr(), action: '정보수정', actor: activeMember?.name || '미확인', detail: `[일괄] 보관창고: ${dev.warehouse || '-'} → ${newWarehouse}` };
+      const updated = { ...dev, warehouse: newWarehouse, history: [entry, ...(dev.history || [])], updatedAt: nowStr() };
+      saveDocToCloud('devices', dev.id, updated);
+      return updated;
+    });
+    setDevices(nextDevs);
+    localStorage.setItem('ent_devices', JSON.stringify(nextDevs));
+    await addAuditLog('단말관리', `${selectedDeviceIds.length}대`, `일괄 보관창고 변경: ${newWarehouse}`);
+    showToast(`선택한 ${ids.size}대의 보관창고가 '${newWarehouse}'(으)로 변경되었습니다.`);
   };
   const handleDuplicateDeviceModal = (dev) => {
     setShowCustomDeviceType(false); setCustomDeviceTypeInput(''); setEditingDeviceId(null);
@@ -1545,7 +1661,17 @@ function App() {
                   {selectedDeviceIds.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-extrabold text-[#07245E]">{selectedDeviceIds.length}대 선택됨</span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onClick={() => handleOpenBulkTransferModal('OUT')} className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-bold">일괄 분출</button>
+                        <button type="button" onClick={() => handleOpenBulkTransferModal('IN')} className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold">일괄 반입</button>
+                        <select value="" onChange={e => { handleBulkDeviceStatusChange(e.target.value); e.target.value = ''; }} className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-700">
+                          <option value="">상태 일괄변경</option>
+                          {DEVICE_STATUS_LIST.map(st => <option key={st} value={st}>{st}</option>)}
+                        </select>
+                        <select value="" onChange={e => { handleBulkDeviceWarehouseChange(e.target.value); e.target.value = ''; }} className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-700">
+                          <option value="">창고 일괄변경</option>
+                          {DEVICE_WAREHOUSE_LIST.map(w => <option key={w} value={w}>{w}</option>)}
+                        </select>
                         {selectedDeviceIds.length === 1 && (
                           <button type="button" onClick={() => { const t = devices.find(d => d.id === selectedDeviceIds[0]); if (t) handleOpenDeviceModal(t); }} className="px-3 py-1 rounded-lg bg-[#07245E] text-white font-bold">선택 수정</button>
                         )}
@@ -1945,31 +2071,31 @@ function App() {
       )}
 
       {/* 단말 분출 / 반입 모달 */}
-      {deviceTransferModal && (
+      {/* 단말 일괄 분출 / 반입 모달 */}
+      {bulkDeviceTransferModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
             <div className="px-6 py-4 bg-[#07245E] text-white flex justify-between items-center">
-              <h3 className="text-base font-extrabold">{deviceTransferModal.mode === 'OUT' ? '단말 직원 분출 (출고)' : '단말 창고 반입 (회수)'}</h3>
-              <button type="button" onClick={() => setDeviceTransferModal(null)}><Icons.X className="w-5 h-5" /></button>
+              <h3 className="text-base font-extrabold">{bulkDeviceTransferModal.mode === 'OUT' ? `선택 단말(${bulkDeviceTransferModal.count}대) 일괄 분출` : `선택 단말(${bulkDeviceTransferModal.count}대) 일괄 반입`}</h3>
+              <button type="button" onClick={() => setBulkDeviceTransferModal(null)}><Icons.X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSubmitDeviceTransfer} className="p-6 space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="font-extrabold text-[#07245E]">{deviceTransferModal.device.deviceType} · {deviceTransferModal.device.model || '-'}</div>
-                <div className="font-mono text-indigo-700 mt-0.5">{deviceTransferModal.device.macAddress || deviceTransferModal.device.serialNumber || '-'}</div>
+            <form onSubmit={handleSubmitBulkDeviceTransfer} className="p-6 space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[#07245E] font-bold">
+                총 {bulkDeviceTransferModal.count}대의 단말에 아래 내용을 동시에 적용합니다.
               </div>
-              {deviceTransferModal.mode === 'OUT' ? (
-                <div><label className="font-bold text-slate-700 block mb-1">수령 직원 선택 *</label><select required value={transferForm.manager} onChange={e => setTransferForm({ ...transferForm, manager: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold"><option value="">-- 직원 선택 --</option>{allDeviceStaffOptions.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
+              {bulkDeviceTransferModal.mode === 'OUT' ? (
+                <div><label className="font-bold text-slate-700 block mb-1">수령 직원 선택 *</label><select required value={bulkTransferForm.manager} onChange={e => setBulkTransferForm({ ...bulkTransferForm, manager: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold"><option value="">-- 직원 선택 --</option>{allDeviceStaffOptions.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
               ) : (
                 <>
-                  <div><label className="font-bold text-slate-700 block mb-1">반입 창고</label><select value={transferForm.warehouse} onChange={e => setTransferForm({ ...transferForm, warehouse: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold">{DEVICE_WAREHOUSE_LIST.map(w => <option key={w} value={w}>{w}</option>)}</select></div>
-                  <div><label className="font-bold text-slate-700 block mb-1">반입 후 상태</label><select value={transferForm.status} onChange={e => setTransferForm({ ...transferForm, status: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold">{['보유(재고)', 'A/S(불량)', '회수', '폐기'].map(s => <option key={s} value={s}>{s}</option>)}</select></div>
+                  <div><label className="font-bold text-slate-700 block mb-1">반입 창고</label><select value={bulkTransferForm.warehouse} onChange={e => setBulkTransferForm({ ...bulkTransferForm, warehouse: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold">{DEVICE_WAREHOUSE_LIST.map(w => <option key={w} value={w}>{w}</option>)}</select></div>
+                  <div><label className="font-bold text-slate-700 block mb-1">반입 후 상태</label><select value={bulkTransferForm.status} onChange={e => setBulkTransferForm({ ...bulkTransferForm, status: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold">{['보유(재고)', 'A/S(불량)', '회수', '폐기'].map(s => <option key={s} value={s}>{s}</option>)}</select></div>
                 </>
               )}
-              <div><label className="font-bold text-slate-700 block mb-1">처리 일자</label><input type="date" required value={transferForm.date} onChange={e => setTransferForm({ ...transferForm, date: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" /></div>
-              <div><label className="font-bold text-slate-700 block mb-1">비고</label><input type="text" value={transferForm.note} onChange={e => setTransferForm({ ...transferForm, note: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" /></div>
+              <div><label className="font-bold text-slate-700 block mb-1">처리 일자</label><input type="date" required value={bulkTransferForm.date} onChange={e => setBulkTransferForm({ ...bulkTransferForm, date: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" /></div>
+              <div><label className="font-bold text-slate-700 block mb-1">비고</label><input type="text" placeholder="일괄 처리 사유/메모" value={bulkTransferForm.note} onChange={e => setBulkTransferForm({ ...bulkTransferForm, note: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" /></div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setDeviceTransferModal(null)} className="px-4 py-2 border rounded-xl font-bold">취소</button>
-                <button type="submit" className="px-5 py-2 bg-[#07245E] text-white rounded-xl font-extrabold">{deviceTransferModal.mode === 'OUT' ? '분출 처리' : '반입 처리'}</button>
+                <button type="button" onClick={() => setBulkDeviceTransferModal(null)} className="px-4 py-2 border rounded-xl font-bold">취소</button>
+                <button type="submit" className="px-5 py-2 bg-[#07245E] text-white rounded-xl font-extrabold">{bulkDeviceTransferModal.mode === 'OUT' ? '일괄 분출 처리' : '일괄 반입 처리'}</button>
               </div>
             </form>
           </div>
